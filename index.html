@@ -195,6 +195,24 @@
             <div id="board-turn-indicator" class="text-xs font-semibold text-neutral-300">White to move</div>
             <button id="btn-delete-rep" class="text-xs font-semibold text-red-400 hover:text-red-300 bg-[#1a1a1a] border border-[#2a2a2a] px-3 py-1.5 rounded-lg transition">Delete</button>
           </div>
+
+          <!-- Navigation Bar Directly Under Board (Book + Start / Prev / Next / End) -->
+          <div class="w-full max-w-[520px] mt-2 px-2 py-2 bg-[#161616] border border-[#262626] rounded-xl flex items-center justify-between gap-2">
+            <button id="btn-toggle-book" class="px-2.5 py-1.5 rounded-lg bg-[#242424] hover:bg-[#303030] border border-[#333] text-xs font-semibold text-neutral-200 flex items-center gap-1.5 transition" title="Toggle Opening Book">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              </svg>
+              <span>Book</span>
+            </button>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-nav-start" class="w-10 h-9 rounded-lg bg-[#242424] hover:bg-[#333] text-neutral-200 font-bold text-sm transition" title="Start (Home)">⏮</button>
+              <button id="btn-nav-prev" class="w-10 h-9 rounded-lg bg-[#242424] hover:bg-[#333] text-neutral-200 font-bold text-sm transition" title="Previous (←)">◀</button>
+              <button id="btn-nav-next" class="w-10 h-9 rounded-lg bg-[#242424] hover:bg-[#333] text-neutral-200 font-bold text-sm transition" title="Next (→)">▶</button>
+              <button id="btn-nav-end" class="w-10 h-9 rounded-lg bg-[#242424] hover:bg-[#333] text-neutral-200 font-bold text-sm transition" title="End (End)">⏭</button>
+            </div>
+            <span class="text-[10px] text-neutral-500 hidden sm:inline">Hold/Right-click</span>
+          </div>
         </div>
 
         <!-- Right: Build Panel OR Train Panel -->
@@ -229,20 +247,6 @@
                 </div>
               </div>
               <div id="opening-book-content" class="custom-scroll overflow-y-auto max-h-48 p-2 space-y-1.5 text-[11px]"></div>
-            </div>
-
-            <!-- Navigation Bar (Book + Start / Prev / Next / End) -->
-            <div class="px-2 py-2 bg-[#1c1c1c] border-t border-[#262626] flex items-center justify-between gap-1">
-              <button id="btn-toggle-book" class="px-2.5 py-1.5 rounded-lg bg-[#242424] hover:bg-[#303030] border border-[#333] text-xs font-semibold text-neutral-200 flex items-center gap-1 transition" title="Toggle Opening Book">
-                📖 <span class="hidden sm:inline">Book</span>
-              </button>
-              <div class="flex items-center gap-1">
-                <button id="btn-nav-start" class="w-9 h-8 rounded-lg bg-[#242424] hover:bg-[#333] text-neutral-200 font-bold text-sm transition" title="Start (Home)">⏮</button>
-                <button id="btn-nav-prev" class="w-9 h-8 rounded-lg bg-[#242424] hover:bg-[#333] text-neutral-200 font-bold text-sm transition" title="Previous (←)">◀</button>
-                <button id="btn-nav-next" class="w-9 h-8 rounded-lg bg-[#242424] hover:bg-[#333] text-neutral-200 font-bold text-sm transition" title="Next (→)">▶</button>
-                <button id="btn-nav-end" class="w-9 h-8 rounded-lg bg-[#242424] hover:bg-[#333] text-neutral-200 font-bold text-sm transition" title="End (End)">⏭</button>
-              </div>
-              <span class="text-[10px] text-neutral-500 hidden sm:inline">Hold/Right-click move</span>
             </div>
 
             <!-- Move Note -->
@@ -683,6 +687,53 @@
     let dragState = null;
 
     let audioCtx = null;
+    // ==================== INDEXEDDB FOR UNLIMITED SYNCED GAMES ====================
+    const IDB_NAME = 'chessprep_games_db';
+    const IDB_STORE = 'games_store';
+    const IDB_KEY = 'all_synced_games';
+
+    function openGamesDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveSyncedGamesIDB(games) {
+      try {
+        const db = await openGamesDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(games, IDB_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {
+        console.warn('IndexedDB save failed:', e);
+      }
+    }
+
+    async function loadSyncedGamesIDB() {
+      try {
+        const db = await openGamesDB();
+        return await new Promise((resolve) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+          req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+          req.onerror = () => resolve([]);
+        });
+      } catch (e) {
+        return [];
+      }
+    }
+
     function playSound(type) {
       try {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -791,18 +842,13 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           repertoires: state.repertoires,
           accounts: state.accounts,
-          syncedGames: state.syncedGames,
           activityLog: state.activityLog || {}
         }));
       } catch (e) {
-        // Fallback if localStorage quota is hit by huge unlimited game history
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            repertoires: state.repertoires,
-            accounts: state.accounts,
-            activityLog: state.activityLog || {}
-          }));
-        } catch (e2) {}
+        console.warn('localStorage save error:', e);
+      }
+      if (Array.isArray(state.syncedGames) && state.syncedGames.length > 0) {
+        saveSyncedGamesIDB(state.syncedGames);
       }
       if (typeof window.__pushToCloud === 'function') window.__pushToCloud();
     }
@@ -1658,8 +1704,15 @@
     }
 
     // ==================== INITIALIZATION & EVENTS ====================
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
       loadState();
+      const idbGames = await loadSyncedGamesIDB();
+      if (idbGames.length > 0) {
+        state.syncedGames = idbGames;
+      } else if (state.syncedGames.length > 0) {
+        // Migrate any old games from localStorage into IndexedDB
+        saveSyncedGamesIDB(state.syncedGames);
+      }
       renderHomeDashboard();
       if (typeof window.__initCloudAuth === 'function') window.__initCloudAuth();
 
