@@ -1376,27 +1376,45 @@
       const srcFilter = document.getElementById('book-source-filter').value;
       const spdFilter = document.getElementById('book-speed-filter').value;
       const curFen = chess.fen().split(' ').slice(0, 4).join(' ');
+      const curPly = state.path.length;
+      const pathMoves = state.path;
 
-      const matching = state.syncedGames.filter(g => {
-        if (srcFilter !== 'all' && g.source !== srcFilter) return false;
-        if (spdFilter !== 'all' && g.speed !== spdFilter) return false;
-        return g.positions && g.positions[curFen];
-      });
+      const moveMap = {};
+      const matching = [];
+
+      for (let i = 0; i < state.syncedGames.length; i++) {
+        const g = state.syncedGames[i];
+        if (srcFilter !== 'all' && g.source !== srcFilter) continue;
+        if (spdFilter !== 'all' && g.speed !== spdFilter) continue;
+
+        let nextSan = null;
+        if (g.positions && g.positions[curFen]) {
+          nextSan = g.positions[curFen];
+        } else if (g.moves) {
+          const arr = g.moves.split(' ');
+          if (arr.length > curPly) {
+            let match = true;
+            for (let p = 0; p < curPly; p++) {
+              if (arr[p] !== pathMoves[p]) { match = false; break; }
+            }
+            if (match) nextSan = arr[curPly];
+          }
+        }
+
+        if (nextSan) {
+          matching.push(g);
+          if (!moveMap[nextSan]) moveMap[nextSan] = { san: nextSan, count: 0, w: 0, d: 0, b: 0 };
+          moveMap[nextSan].count += 1;
+          if (g.winner === 'white') moveMap[nextSan].w += 1;
+          else if (g.winner === 'black') moveMap[nextSan].b += 1;
+          else moveMap[nextSan].d += 1;
+        }
+      }
 
       if (matching.length === 0) {
         content.innerHTML = `<div class="text-center py-4 text-neutral-500">No synced games reached this position.<br/><span class="text-[10px]">Connect Lichess / Chess.com in Account.</span></div>`;
         return;
       }
-
-      const moveMap = {};
-      matching.forEach(g => {
-        const mv = g.positions[curFen];
-        if (!moveMap[mv]) moveMap[mv] = { san: mv, count: 0, w: 0, d: 0, b: 0 };
-        moveMap[mv].count += 1;
-        if (g.winner === 'white') moveMap[mv].w += 1;
-        else if (g.winner === 'black') moveMap[mv].b += 1;
-        else moveMap[mv].d += 1;
-      });
 
       const rows = Object.values(moveMap).sort((a, b) => b.count - a.count).map(m => {
         const wp = Math.round((m.w / m.count) * 100);
@@ -1554,7 +1572,20 @@
       updateTrainCounts();
     }
 
-    // ==================== LICHESS + CHESS.COM SYNC (TRUE UNLIMITED) ====================
+    // ==================== LICHESS + CHESS.COM SYNC (TRUE UNLIMITED & ULTRA-FAST) ====================
+    function extractSanMovesFromPgn(pgn) {
+      if (!pgn) return '';
+      return pgn
+        .replace(/\[.*?\]\s*/g, '')
+        .replace(/\{[^}]*\}/g, ' ')
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/\$\d+/g, ' ')
+        .replace(/\d+\.+/g, ' ')
+        .replace(/(1-0|0-1|1\/2-1\/2|\*)\s*$/g, '')
+        .trim()
+        .replace(/\s+/g, ' ');
+    }
+
     async function syncAllAccounts() {
       const lUser = document.getElementById('input-lichess').value.trim();
       const cUser = document.getElementById('input-chesscom').value.trim().toLowerCase();
@@ -1565,11 +1596,11 @@
       state.syncedGames = [];
       btn.disabled = true;
       btn.classList.add('opacity-60');
-      status.textContent = 'Starting unlimited sync...';
+      status.textContent = 'Starting fast unlimited sync...';
 
       let errors = [];
 
-      // 1) Lichess — NO max limit, streams ALL games ever played
+      // 1) Lichess — NO max limit, streams ALL games & ALL moves with zero chess.js overhead
       if (lUser) {
         try {
           status.textContent = `Fetching all Lichess games for ${lUser}...`;
@@ -1592,15 +1623,6 @@
               if (!line.trim()) continue;
               try {
                 const g = JSON.parse(line);
-                const positions = {};
-                const tmp = new Chess();
-                if (g.moves) {
-                  g.moves.split(' ').forEach(m => {
-                    const key = tmp.fen().split(' ').slice(0, 4).join(' ');
-                    const mv = tmp.move(m);
-                    if (mv) positions[key] = mv.san;
-                  });
-                }
                 state.syncedGames.push({
                   source: 'lichess',
                   speed: g.speed || 'blitz',
@@ -1608,11 +1630,12 @@
                   black: g.players?.black?.user?.name || 'Black',
                   winner: g.winner || 'draw',
                   result: g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '1/2-1/2',
-                  positions
+                  moves: (g.moves || '').trim()
                 });
                 lCount++;
-                if (lCount % 50 === 0) {
+                if (lCount % 200 === 0) {
                   status.textContent = `Synced ${state.syncedGames.length} games (Lichess: ${lCount})...`;
+                  await new Promise(r => setTimeout(r, 0));
                 }
               } catch (e) {}
             }
@@ -1620,15 +1643,6 @@
           if (buffer.trim()) {
             try {
               const g = JSON.parse(buffer);
-              const positions = {};
-              const tmp = new Chess();
-              if (g.moves) {
-                g.moves.split(' ').forEach(m => {
-                  const key = tmp.fen().split(' ').slice(0, 4).join(' ');
-                  const mv = tmp.move(m);
-                  if (mv) positions[key] = mv.san;
-                });
-              }
               state.syncedGames.push({
                 source: 'lichess',
                 speed: g.speed || 'blitz',
@@ -1636,16 +1650,17 @@
                 black: g.players?.black?.user?.name || 'Black',
                 winner: g.winner || 'draw',
                 result: g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '1/2-1/2',
-                positions
+                moves: (g.moves || '').trim()
               });
             } catch (e) {}
           }
+          await saveSyncedGamesIDB(state.syncedGames);
         } catch (e) {
           errors.push('Lichess sync error');
         }
       }
 
-      // 2) Chess.com — NO slice limit, fetches ALL monthly archives ever played
+      // 2) Chess.com — NO slice limit, ALL monthly archives & ALL moves parsed instantly without chess.js
       if (cUser) {
         try {
           status.textContent = `Fetching all Chess.com archives for ${cUser}...`;
@@ -1660,18 +1675,10 @@
               const gRes = await fetch(url);
               if (!gRes.ok) continue;
               const gData = await gRes.json();
-              (gData.games || []).forEach(g => {
-                if (!g.pgn) return;
-                const tmp = new Chess();
-                if (!tmp.load_pgn(g.pgn)) return;
-                const hist = tmp.history();
-                const replay = new Chess();
-                const positions = {};
-                hist.forEach(san => {
-                  const key = replay.fen().split(' ').slice(0, 4).join(' ');
-                  positions[key] = san;
-                  replay.move(san);
-                });
+              const gamesList = gData.games || [];
+              for (let gi = 0; gi < gamesList.length; gi++) {
+                const g = gamesList[gi];
+                if (!g.pgn) continue;
                 const wRes = g.white?.result || '';
                 const bRes = g.black?.result || '';
                 const winner = wRes === 'win' ? 'white' : bRes === 'win' ? 'black' : 'draw';
@@ -1682,12 +1689,13 @@
                   black: g.black?.username || 'Black',
                   winner,
                   result: winner === 'white' ? '1-0' : winner === 'black' ? '0-1' : '1/2-1/2',
-                  positions
+                  moves: extractSanMovesFromPgn(g.pgn)
                 });
-              });
+              }
             } catch (e) {}
-            await new Promise(r => setTimeout(r, 0));
+            if (i % 3 === 0) await new Promise(r => setTimeout(r, 0));
           }
+          await saveSyncedGamesIDB(state.syncedGames);
         } catch (e) {
           errors.push('Chess.com sync error');
         }
@@ -1698,7 +1706,7 @@
       saveState();
       status.textContent = errors.length > 0
         ? `Synced ${state.syncedGames.length} games. (${errors.join(', ')})`
-        : `Synced ALL ${state.syncedGames.length} games successfully!`;
+        : `Synced ALL ${state.syncedGames.length} games (full moves) successfully!`;
       showToast(`Synced ${state.syncedGames.length} games`);
       renderOpeningBook();
     }
