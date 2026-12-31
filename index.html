@@ -601,8 +601,6 @@
       try {
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
           await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
         }
       } catch (e) {
         console.warn('Auth init error:', e);
@@ -626,7 +624,9 @@
             await signInWithPopup(auth, provider);
             window.showToast && window.showToast('Signed in with Google!');
           } catch (e) {
-            window.showToast && window.showToast('Google Sign-In blocked in preview. Open exported file in browser.');
+            console.error('Google Sign-In error:', e);
+            const code = e && e.code ? e.code : (e && e.message ? e.message : 'unknown');
+            window.showToast && window.showToast(`Sign-In error: ${code}`);
           }
         });
       }
