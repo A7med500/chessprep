@@ -434,7 +434,7 @@
         </div>
       </div>
 
-      <p class="text-xs text-neutral-400 mb-3">Enter your Lichess and/or Chess.com username to automatically sync all your games (unlimited).</p>
+      <p class="text-xs text-neutral-400 mb-3">Enter your Lichess and/or Chess.com username to sync <strong>all</strong> your games (unlimited).</p>
       <div class="space-y-3">
         <div>
           <label class="block text-xs font-semibold text-neutral-300 mb-1">Lichess Username</label>
@@ -444,7 +444,7 @@
           <label class="block text-xs font-semibold text-neutral-300 mb-1">Chess.com Username</label>
           <input id="input-chesscom" type="text" placeholder="e.g., magnuscarlsen" class="w-full bg-[#111] border border-[#333] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#f5a623]" />
         </div>
-        <div id="sync-status" class="text-[11px] text-neutral-400"></div>
+        <div id="sync-status" class="text-[11px] text-neutral-400 min-h-[18px]"></div>
         <button id="btn-save-sync" class="w-full bg-[#f5a623] hover:bg-[#e59819] text-black font-bold py-2.5 rounded-lg text-xs transition">Save &amp; Sync All Games</button>
       </div>
     </div>
@@ -458,7 +458,6 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getAuth,
-      signInAnonymously,
       signInWithCustomToken,
       GoogleAuthProvider,
       signInWithPopup,
@@ -544,7 +543,6 @@
             const parsed = JSON.parse(data.payloadJson);
             if (Array.isArray(parsed.repertoires)) window.state.repertoires = parsed.repertoires;
             if (parsed.accounts) window.state.accounts = parsed.accounts;
-            if (Array.isArray(parsed.syncedGames)) window.state.syncedGames = parsed.syncedGames;
             if (parsed.activityLog && typeof parsed.activityLog === 'object') window.state.activityLog = parsed.activityLog;
             if (typeof window.renderHomeDashboard === 'function') window.renderHomeDashboard();
             if (window.state.activeRepId && typeof window.renderAll === 'function') window.renderAll();
@@ -561,6 +559,7 @@
       });
     }
 
+    // Keep cloud payload lightweight (repertoires, accounts, activityLog) so unlimited games never exceed Firestore's 1MB doc limit
     window.__pushToCloud = async function () {
       if (!db || !currentUser || isApplyingRemote || !window.state) return;
       try {
@@ -569,7 +568,6 @@
           payloadJson: JSON.stringify({
             repertoires: window.state.repertoires,
             accounts: window.state.accounts,
-            syncedGames: window.state.syncedGames,
             activityLog: window.state.activityLog || {}
           }),
           updatedAt: Date.now()
@@ -586,7 +584,6 @@
         updateCloudUI('Local only', false);
         return;
       }
-      // Listen for Wi-Fi / Internet reconnection to auto-sync offline progress
       window.addEventListener('online', () => {
         if (currentUser) {
           updateCloudUI('Syncing...', true);
@@ -685,7 +682,6 @@
     let longPressTimer = null;
     let dragState = null;
 
-    // Web Audio API Sound Effects
     let audioCtx = null;
     function playSound(type) {
       try {
@@ -798,7 +794,16 @@
           syncedGames: state.syncedGames,
           activityLog: state.activityLog || {}
         }));
-      } catch (e) {}
+      } catch (e) {
+        // Fallback if localStorage quota is hit by huge unlimited game history
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            repertoires: state.repertoires,
+            accounts: state.accounts,
+            activityLog: state.activityLog || {}
+          }));
+        } catch (e2) {}
+      }
       if (typeof window.__pushToCloud === 'function') window.__pushToCloud();
     }
 
@@ -871,7 +876,6 @@
       });
     }
 
-    // Mini board for home cards
     function renderMiniBoardHtml(color) {
       const files = color === 'w' ? ['a','b','c','d','e','f','g','h'] : ['h','g','f','e','d','c','b','a'];
       const ranks = color === 'w' ? [8,7,6,5,4,3,2,1] : [1,2,3,4,5,6,7,8];
@@ -1017,29 +1021,6 @@
     function getLastMoveInfo() {
       const hist = chess.history({ verbose: true });
       return hist.length > 0 ? hist[hist.length - 1] : null;
-    }
-
-    function animateSlide(fromSq, toSq, pieceColor, pieceType, done) {
-      const boardEl = document.getElementById('chess-board');
-      const slideEl = document.getElementById('slide-piece');
-      if (!boardEl || !slideEl) { done && done(); return; }
-      const files = state.orientation === 'w' ? 'abcdefgh' : 'hgfedcba';
-      const ranks = state.orientation === 'w' ? '87654321' : '12345678';
-      const fx = files.indexOf(fromSq[0]), fy = ranks.indexOf(fromSq[1]);
-      const tx = files.indexOf(toSq[0]), ty = ranks.indexOf(toSq[1]);
-      slideEl.src = `${PIECE_CDN}${pieceColor}${pieceType.toUpperCase()}.svg`;
-      slideEl.style.left = `${fx * 12.5}%`;
-      slideEl.style.top = `${fy * 12.5}%`;
-      slideEl.style.transform = 'translate(0,0)';
-      slideEl.classList.remove('hidden');
-      requestAnimationFrame(() => {
-        slideEl.style.transform = `translate(${(tx - fx) * 100}%, ${(ty - fy) * 100}%)`;
-      });
-      setTimeout(() => {
-        slideEl.classList.add('hidden');
-        slideEl.style.transform = 'translate(0,0)';
-        done && done();
-      }, 170);
     }
 
     function renderBoard() {
@@ -1282,7 +1263,6 @@
 
       treeEl.innerHTML = rowsHtml || '<div class="p-6 text-center text-xs text-neutral-500">Play moves on the board to build your opening tree.</div>';
 
-      // Bind click + right-click + long-press
       treeEl.querySelectorAll('.tree-move-btn').forEach(btn => {
         const path = JSON.parse(btn.dataset.path);
         btn.addEventListener('click', () => {
@@ -1528,28 +1508,72 @@
       updateTrainCounts();
     }
 
-    // ==================== LICHESS + CHESS.COM SYNC (UNLIMITED) ====================
+    // ==================== LICHESS + CHESS.COM SYNC (TRUE UNLIMITED) ====================
     async function syncAllAccounts() {
       const lUser = document.getElementById('input-lichess').value.trim();
       const cUser = document.getElementById('input-chesscom').value.trim().toLowerCase();
       const status = document.getElementById('sync-status');
+      const btn = document.getElementById('btn-save-sync');
       state.accounts.lichess = lUser;
       state.accounts.chesscom = cUser;
       state.syncedGames = [];
-      status.textContent = 'Syncing games...';
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      status.textContent = 'Starting unlimited sync...';
 
       let errors = [];
+
+      // 1) Lichess — NO max limit, streams ALL games ever played
       if (lUser) {
         try {
-          const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(lUser)}?max=200&moves=true&pgnInJson=false`, {
+          status.textContent = `Fetching all Lichess games for ${lUser}...`;
+          const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(lUser)}?moves=true&pgnInJson=false`, {
             headers: { 'Accept': 'application/x-ndjson' }
           });
           if (!res.ok) throw new Error('Lichess fetch failed');
-          const text = await res.text();
-          const lines = text.trim().split('\n').filter(Boolean);
-          lines.forEach(line => {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let lCount = 0;
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              try {
+                const g = JSON.parse(line);
+                const positions = {};
+                const tmp = new Chess();
+                if (g.moves) {
+                  g.moves.split(' ').forEach(m => {
+                    const key = tmp.fen().split(' ').slice(0, 4).join(' ');
+                    const mv = tmp.move(m);
+                    if (mv) positions[key] = mv.san;
+                  });
+                }
+                state.syncedGames.push({
+                  source: 'lichess',
+                  speed: g.speed || 'blitz',
+                  white: g.players?.white?.user?.name || 'White',
+                  black: g.players?.black?.user?.name || 'Black',
+                  winner: g.winner || 'draw',
+                  result: g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '1/2-1/2',
+                  positions
+                });
+                lCount++;
+                if (lCount % 50 === 0) {
+                  status.textContent = `Synced ${state.syncedGames.length} games (Lichess: ${lCount})...`;
+                }
+              } catch (e) {}
+            }
+          }
+          if (buffer.trim()) {
             try {
-              const g = JSON.parse(line);
+              const g = JSON.parse(buffer);
               const positions = {};
               const tmp = new Chess();
               if (g.moves) {
@@ -1569,20 +1593,24 @@
                 positions
               });
             } catch (e) {}
-          });
+          }
         } catch (e) {
           errors.push('Lichess sync error');
         }
       }
 
+      // 2) Chess.com — NO slice limit, fetches ALL monthly archives ever played
       if (cUser) {
         try {
+          status.textContent = `Fetching all Chess.com archives for ${cUser}...`;
           const archRes = await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(cUser)}/games/archives`);
           if (!archRes.ok) throw new Error('Chess.com archives failed');
           const archData = await archRes.json();
-          const archives = (archData.archives || []).slice(-6).reverse();
-          for (const url of archives) {
+          const archives = (archData.archives || []).slice().reverse();
+          for (let i = 0; i < archives.length; i++) {
+            const url = archives[i];
             try {
+              status.textContent = `Chess.com archive ${i + 1}/${archives.length} • Total: ${state.syncedGames.length} games`;
               const gRes = await fetch(url);
               if (!gRes.ok) continue;
               const gData = await gRes.json();
@@ -1612,16 +1640,19 @@
                 });
               });
             } catch (e) {}
+            await new Promise(r => setTimeout(r, 0));
           }
         } catch (e) {
-          errors.push('Chess.com blocked/unavailable in preview (works in exported file)');
+          errors.push('Chess.com sync error');
         }
       }
 
+      btn.disabled = false;
+      btn.classList.remove('opacity-60');
       saveState();
       status.textContent = errors.length > 0
         ? `Synced ${state.syncedGames.length} games. (${errors.join(', ')})`
-        : `Synced ${state.syncedGames.length} games successfully!`;
+        : `Synced ALL ${state.syncedGames.length} games successfully!`;
       showToast(`Synced ${state.syncedGames.length} games`);
       renderOpeningBook();
     }
@@ -1632,12 +1663,10 @@
       renderHomeDashboard();
       if (typeof window.__initCloudAuth === 'function') window.__initCloudAuth();
 
-      // Close modals
       document.querySelectorAll('[data-close]').forEach(btn => {
         btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden'));
       });
 
-      // Brand / Home
       document.getElementById('brand-home').addEventListener('click', () => {
         setNavActive('nav-home'); showView('home'); renderHomeDashboard();
       });
@@ -1645,7 +1674,6 @@
         setNavActive('nav-home'); showView('home'); renderHomeDashboard();
       });
 
-      // Bottom Nav (3 buttons)
       document.getElementById('nav-home').addEventListener('click', () => {
         setNavActive('nav-home'); showView('home'); renderHomeDashboard();
       });
@@ -1658,7 +1686,6 @@
         document.getElementById('modal-account').classList.remove('hidden');
       });
 
-      // Create Repertoire Modal
       const openCreate = () => document.getElementById('modal-create').classList.remove('hidden');
       document.getElementById('btn-open-create').addEventListener('click', openCreate);
       document.getElementById('btn-empty-create').addEventListener('click', openCreate);
@@ -1689,16 +1716,13 @@
         openRepertoire(rep.id, 'build');
       });
 
-      // Search & Filter
       document.getElementById('search-reps').addEventListener('input', renderHomeDashboard);
       document.getElementById('filter-color').addEventListener('change', renderHomeDashboard);
 
-      // Tabs
       document.querySelectorAll('.rep-tab').forEach(btn => {
         btn.addEventListener('click', () => setTab(btn.dataset.tab));
       });
 
-      // Board controls
       document.getElementById('btn-flip-board').addEventListener('click', () => {
         state.orientation = state.orientation === 'w' ? 'b' : 'w';
         renderBoard();
@@ -1714,7 +1738,6 @@
         showToast('Repertoire deleted');
       });
 
-      // Navigation buttons
       document.getElementById('btn-nav-start').addEventListener('click', () => {
         state.path = []; syncChessToPath(); renderAll();
       });
@@ -1736,7 +1759,6 @@
         syncChessToPath(); renderAll();
       });
 
-      // Keyboard navigation
       document.addEventListener('keydown', (e) => {
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
         if (document.getElementById('view-repertoire').classList.contains('hidden')) return;
@@ -1747,7 +1769,6 @@
         else if (e.key === 'End') document.getElementById('btn-nav-end').click();
       });
 
-      // Opening Book toggle & filters
       document.getElementById('btn-toggle-book').addEventListener('click', () => {
         document.getElementById('opening-book-panel').classList.toggle('hidden');
         renderOpeningBook();
@@ -1755,7 +1776,6 @@
       document.getElementById('book-source-filter').addEventListener('change', renderOpeningBook);
       document.getElementById('book-speed-filter').addEventListener('change', renderOpeningBook);
 
-      // Note auto-save
       document.getElementById('move-note-input').addEventListener('input', (e) => {
         const node = getNodeAtPath(state.path);
         if (!node || state.path.length === 0) return;
@@ -1764,7 +1784,6 @@
         renderMoveTree();
       });
 
-      // Context menu actions (5 annotations + clear + delete move)
       document.querySelectorAll('.ctx-nag-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           if (!ctxTargetPath) return;
@@ -1785,7 +1804,6 @@
         if (!e.target.closest('#move-context-menu')) closeContextMenu();
       });
 
-      // Train controls
       document.getElementById('btn-start-train-all').addEventListener('click', () => startTraining('all'));
       document.getElementById('btn-start-train-new').addEventListener('click', () => startTraining('new'));
       document.getElementById('btn-start-train-mistakes').addEventListener('click', () => startTraining('mistakes'));
@@ -1797,10 +1815,8 @@
       });
       document.getElementById('btn-train-stop').addEventListener('click', stopTraining);
 
-      // Account sync button
       document.getElementById('btn-save-sync').addEventListener('click', syncAllAccounts);
 
-      // PWA Install Prompt
       let deferredInstallPrompt = null;
       const btnInstall = document.getElementById('btn-install-pwa');
       window.addEventListener('beforeinstallprompt', (e) => {
