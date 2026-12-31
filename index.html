@@ -479,13 +479,23 @@
     let unsubscribeSnapshot = null;
     let isApplyingRemote = false;
 
+    const defaultFirebaseConfig = {
+      apiKey: "AIzaSyAffWbzceQeB_vdwyYh4oo93fumn5pzSXU",
+      authDomain: "chessprep-7c0e4.firebaseapp.com",
+      projectId: "chessprep-7c0e4",
+      storageBucket: "chessprep-7c0e4.firebasestorage.app",
+      messagingSenderId: "220655423189",
+      appId: "1:220655423189:web:ce9fca71961ddddfbd5c5c",
+      measurementId: "G-ELXC5H1YDJ"
+    };
+
     try {
-      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        db = getFirestore(app);
-        auth = getAuth(app);
-      }
+      const firebaseConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
+        ? JSON.parse(__firebase_config)
+        : defaultFirebaseConfig;
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      auth = getAuth(app);
     } catch (e) {
       console.warn('Cloud init skipped:', e);
     }
