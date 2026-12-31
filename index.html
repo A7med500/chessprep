@@ -8,7 +8,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ChessPrep" />
-  <link id="pwa-manifest" rel="manifest" href="data:application/json,{}" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link id="pwa-manifest" rel="manifest" href="./manifest.json" />
   <title>ChessPrep - My Repertoires</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
@@ -1788,24 +1790,7 @@
       // Account sync button
       document.getElementById('btn-save-sync').addEventListener('click', syncAllAccounts);
 
-      // PWA Manifest & Install Prompt
-      try {
-        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#f5a623"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="110" fill="#0d0d0d">♞</text></svg>`;
-        const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(iconSvg)));
-        const manifest = {
-          name: 'ChessPrep - Opening Repertoire Studio',
-          short_name: 'ChessPrep',
-          start_url: '.',
-          display: 'standalone',
-          background_color: '#0d0d0d',
-          theme_color: '#0d0d0d',
-          icons: [{ src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' }]
-        };
-        const mBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-        const mLink = document.getElementById('pwa-manifest');
-        if (mLink) mLink.href = URL.createObjectURL(mBlob);
-      } catch (e) {}
-
+      // PWA Install Prompt
       let deferredInstallPrompt = null;
       const btnInstall = document.getElementById('btn-install-pwa');
       window.addEventListener('beforeinstallprompt', (e) => {
