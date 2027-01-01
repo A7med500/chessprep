@@ -1575,15 +1575,21 @@
     // ==================== LICHESS + CHESS.COM SYNC (TRUE UNLIMITED & ULTRA-FAST) ====================
     function extractSanMovesFromPgn(pgn) {
       if (!pgn) return '';
-      return pgn
-        .replace(/\[.*?\]\s*/g, '')
-        .replace(/\{[^}]*\}/g, ' ')
-        .replace(/\([^)]*\)/g, ' ')
-        .replace(/\$\d+/g, ' ')
-        .replace(/\d+\.+/g, ' ')
-        .replace(/(1-0|0-1|1\/2-1\/2|\*)\s*$/g, '')
-        .trim()
-        .replace(/\s+/g, ' ');
+      // Remove headers [Event "..."], comments { ... } (including clock tags), variations ( ... ), NAGs $1, move numbers 1. / 1..., and results
+      let s = pgn.replace(/\[[^\]]*\]/g, ' ');
+      s = s.replace(/\{[^}]*\}/g, ' ');
+      // Remove nested parentheses if any
+      let prev;
+      do {
+        prev = s;
+        s = s.replace(/\([^()]*\)/g, ' ');
+      } while (s !== prev);
+      s = s.replace(/\$\d+/g, ' ');
+      s = s.replace(/\d+\.+/g, ' ');
+      s = s.replace(/(1-0|0-1|1\/2-1\/2|\*)\s*$/g, ' ');
+      // Keep only valid SAN-like tokens
+      const tokens = s.split(/\s+/).filter(t => t && !/^\d+$/.test(t) && t !== '...' && t !== '..' && t !== '.');
+      return tokens.join(' ');
     }
 
     async function syncAllAccounts() {
