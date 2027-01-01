@@ -500,7 +500,8 @@
       await idbSet('appState', state);
       if (currentUser && fbDb) {
         try {
-          await setDoc(doc(fbDb, 'users', currentUser.uid), { state, updatedAt: Date.now() }, { merge: true });
+          const cleanState = JSON.parse(JSON.stringify(state));
+          await setDoc(doc(fbDb, 'users', currentUser.uid), { state: cleanState, updatedAt: Date.now() }, { merge: true });
         } catch (e) {}
       }
     }
@@ -1655,7 +1656,8 @@
         if (!currentUser || !fbDb) { st.textContent = 'Sign in with Google first.'; return showToast('Sign in first'); }
         st.textContent = 'Uploading to Cloud...';
         try {
-          await setDoc(doc(fbDb, 'users', currentUser.uid), { state, updatedAt: Date.now() }, { merge: true });
+          const cleanState = JSON.parse(JSON.stringify(state));
+          await setDoc(doc(fbDb, 'users', currentUser.uid), { state: cleanState, updatedAt: Date.now() }, { merge: true });
           st.textContent = 'Cloud updated! Now open your phone and press Pull from Cloud.';
           showToast('Pushed to Cloud!');
         } catch (e) {
