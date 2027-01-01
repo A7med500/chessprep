@@ -687,6 +687,8 @@
     let dragState = null;
 
     let audioCtx = null;
+    let transpositionCache = new Map();
+    let lastCachedGamesCount = 0;
     // ==================== INDEXEDDB FOR UNLIMITED SYNCED GAMES ====================
     const IDB_NAME = 'chessprep_games_db';
     const IDB_STORE = 'games_store';
@@ -1379,8 +1381,26 @@
       const curPly = state.path.length;
       const pathMoves = state.path;
 
+      // Reset cache if games list changed
+      if (state.syncedGames.length !== lastCachedGamesCount) {
+        transpositionCache.clear();
+        lastCachedGamesCount = state.syncedGames.length;
+      }
+
       const moveMap = {};
       const matching = [];
+
+      // Fast check using transposition cache if we already indexed this FEN
+      const cacheKey = `${curFen}|${srcFilter}|${spdFilter}`;
+      if (transpositionCache.has(cacheKey)) {
+        const cached = transpositionCache.get(cacheKey);
+        content.innerHTML = cached;
+        return;
+      }
+
+      // Limit transposition replay to reasonable opening depth (ply <= 24) for instant speed
+      const useFenMatch = curPly > 0 && curPly <= 24;
+      const tempChess = useFenMatch ? new Chess() : null;
 
       for (let i = 0; i < state.syncedGames.length; i++) {
         const g = state.syncedGames[i];
@@ -1393,11 +1413,24 @@
         } else if (g.moves) {
           const arr = g.moves.split(' ');
           if (arr.length > curPly) {
-            let match = true;
+            // 1) Fast exact move-order check first
+            let exactMatch = true;
             for (let p = 0; p < curPly; p++) {
-              if (arr[p] !== pathMoves[p]) { match = false; break; }
+              if (arr[p] !== pathMoves[p]) { exactMatch = false; break; }
             }
-            if (match) nextSan = arr[curPly];
+            if (exactMatch) {
+              nextSan = arr[curPly];
+            } else if (useFenMatch && tempChess) {
+              // 2) Transposition check: replay first curPly moves to compare board FEN
+              tempChess.reset();
+              let ok = true;
+              for (let p = 0; p < curPly; p++) {
+                if (!tempChess.move(arr[p])) { ok = false; break; }
+              }
+              if (ok && tempChess.fen().split(' ').slice(0, 4).join(' ') === curFen) {
+                nextSan = arr[curPly];
+              }
+            }
           }
         }
 
@@ -1412,7 +1445,9 @@
       }
 
       if (matching.length === 0) {
-        content.innerHTML = `<div class="text-center py-4 text-neutral-500">No synced games reached this position.<br/><span class="text-[10px]">Connect Lichess / Chess.com in Account.</span></div>`;
+        const emptyHtml = `<div class="text-center py-4 text-neutral-500">No synced games reached this position.<br/><span class="text-[10px]">Connect Lichess / Chess.com in Account.</span></div>`;
+        transpositionCache.set(cacheKey, emptyHtml);
+        content.innerHTML = emptyHtml;
         return;
       }
 
@@ -1438,7 +1473,9 @@
           <span class="shrink-0 ml-2 font-semibold">${g.result || '*'} • ${g.speed}</span>
         </div>`).join('');
 
-      content.innerHTML = `${rows}<div class="mt-2 pt-1"><div class="text-[10px] font-bold text-neutral-500 mb-1">Recent Games (${matching.length})</div>${recent}</div>`;
+      const finalHtml = `${rows}<div class="mt-2 pt-1"><div class="text-[10px] font-bold text-neutral-500 mb-1">Recent Games (${matching.length})</div>${recent}</div>`;
+      transpositionCache.set(cacheKey, finalHtml);
+      content.innerHTML = finalHtml;
     }
 
     function renderAll() {
