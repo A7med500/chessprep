@@ -1116,13 +1116,21 @@
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
-      const savedState = await idbGet('appState');
-      if (savedState) state = Object.assign(state, savedState);
-      syncedGames = (await idbGet('syncedGames')) || [];
-      fenIndex = (await idbGet('fenIndex')) || null;
-      document.getElementById('input-lichess').value = state.lichessUser || '';
-      document.getElementById('input-chesscom').value = state.chesscomUser || '';
-      renderDashboard();
+      // Load saved data safely so buttons ALWAYS bind even if IndexedDB is slow/fails
+      const loadDataSafe = async () => {
+        try {
+          const savedState = await idbGet('appState');
+          if (savedState) state = Object.assign(state, savedState);
+          syncedGames = (await idbGet('syncedGames')) || [];
+          fenIndex = (await idbGet('fenIndex')) || null;
+          document.getElementById('input-lichess').value = state.lichessUser || '';
+          document.getElementById('input-chesscom').value = state.chesscomUser || '';
+        } catch (e) {
+          console.warn('IndexedDB load warning:', e);
+        }
+        renderDashboard();
+      };
+      loadDataSafe();
 
       // Main board pointer events (Smooth Drag + Click)
       const mainBoard = document.getElementById('main-board');
