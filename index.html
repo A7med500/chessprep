@@ -415,7 +415,7 @@
 
     // Training state
     let trainActive = false, trainMode = 'all', trainQueue = [], trainTargetMoves = [], trainIndex = 0, trainTotalLines = 0, trainCompletedLines = 0;
-
+    let trainHadMistakeInLine = false;
     // Sound effects (Web Audio API)
     let audioCtx = null;
     function playSound(type = 'move') {
@@ -659,20 +659,26 @@
           playSound(move.captured ? 'capture' : 'move');
           rep.correctCount = (rep.correctCount || 0) + 1;
           recordActivity('review');
-          state.path.push(move.san);
-          trainIndex++;
-          renderMainBoard();
-          if (trainIndex >= trainTargetMoves.length) {
-            markLineTrained(trainTargetMoves);
-            setTimeout(() => advanceToNextTrainingLine(), 350);
+          if (trainMode === 'mistakes') {
+            if (!trainHadMistakeInLine) clearMistakeAt(state.path, expected);
+            setTimeout(() => advanceToNextTrainingLine(), 300);
           } else {
-            playOpponentMoveIfNeeded();
+            state.path.push(move.san);
+            trainIndex++;
+            renderMainBoard();
+            if (trainIndex >= trainTargetMoves.length) {
+              if (!trainHadMistakeInLine) markLineTrained(trainTargetMoves, false);
+              setTimeout(() => advanceToNextTrainingLine(), 350);
+            } else {
+              playOpponentMoveIfNeeded();
+            }
           }
         } else {
           playSound('wrong');
+          trainHadMistakeInLine = true;
           rep.wrongCount = (rep.wrongCount || 0) + 1;
           recordActivity('review');
-          markLineMistake(trainTargetMoves);
+          addMistakeMove(state.path, expected);
           document.getElementById('train-status').textContent = `Wrong! Expected ${expected}. Try again.`;
           showToast(`Try ${expected}`);
         }
@@ -862,6 +868,26 @@
 
     // ---- Training Mode Helpers ----
     function lineKey(moves) { return (moves || []).join(' '); }
+    function mistakeMoveKey(path, expected) { return `${(path || []).join(' ')}||${expected}`; }
+    function addMistakeMove(path, expected) {
+      const rep = getActiveRep();
+      if (!rep || !expected) return;
+      rep.mistakeMoves = rep.mistakeMoves || [];
+      const k = mistakeMoveKey(path, expected);
+      if (!rep.mistakeMoves.some(m => m.key === k)) {
+        rep.mistakeMoves.push({ key: k, path: [...path], expected });
+      }
+      saveState();
+      updateTrainCounts();
+    }
+    function clearMistakeAt(path, expected) {
+      const rep = getActiveRep();
+      if (!rep || !rep.mistakeMoves) return;
+      const k = mistakeMoveKey(path, expected);
+      rep.mistakeMoves = rep.mistakeMoves.filter(m => m.key !== k);
+      saveState();
+      updateTrainCounts();
+    }
     function collectAllTrainingLines() {
       const rep = getActiveRep();
       if (!rep || !rep.root) return [];
@@ -884,11 +910,10 @@
     function updateTrainCounts() {
       const rep = getActiveRep();
       if (!rep) return;
-      rep.mistakes = rep.mistakes || [];
+      rep.mistakeMoves = rep.mistakeMoves || [];
       rep.trainedLines = rep.trainedLines || [];
       const allLines = collectAllTrainingLines();
-      const allKeys = new Set(allLines.map(lineKey));
-      const mistakeCount = rep.mistakes.filter(k => allKeys.has(k)).length;
+      const mistakeCount = rep.mistakeMoves.length;
       const trainedSet = new Set(rep.trainedLines);
       const newCount = allLines.filter(l => !trainedSet.has(lineKey(l))).length;
       document.getElementById('count-mistakes').textContent = mistakeCount;
@@ -903,13 +928,13 @@
       document.getElementById('stat-rep-acc').textContent = acc + '%';
       document.getElementById('rep-heatmap').innerHTML = renderHeatmapHtml(rep.activity);
     }
-    function markLineTrained(moves) {
+    function markLineTrained(moves, clearMistake = false) {
       const rep = getActiveRep();
       if (!rep) return;
       const k = lineKey(moves);
       rep.trainedLines = rep.trainedLines || [];
       if (!rep.trainedLines.includes(k)) rep.trainedLines.push(k);
-      if (rep.mistakes) rep.mistakes = rep.mistakes.filter(x => x !== k);
+      if (clearMistake && rep.mistakes) rep.mistakes = rep.mistakes.filter(x => x !== k);
       saveState();
       updateTrainCounts();
     }
@@ -939,7 +964,7 @@
             trainIndex++;
             renderMainBoard();
             if (trainIndex >= trainTargetMoves.length) {
-              markLineTrained(trainTargetMoves);
+              if (!trainHadMistakeInLine) markLineTrained(trainTargetMoves, trainMode === 'mistakes');
               setTimeout(() => advanceToNextTrainingLine(), 400);
             } else {
               document.getElementById('train-status').textContent = `Line ${trainCompletedLines + 1}/${trainTotalLines}: Your turn (${rep.color === 'w' ? 'White' : 'Black'}).`;
@@ -956,13 +981,27 @@
       if (!trainQueue.length) {
         trainActive = false;
         document.getElementById('btn-stop-train').classList.add('hidden');
-        document.getElementById('train-status').textContent = `Session complete! You practiced all ${trainTotalLines} line(s).`;
+        document.getElementById('train-status').textContent = trainMode === 'mistakes'
+          ? `Session complete! You reviewed all ${trainTotalLines} mistake move(s).`
+          : `Session complete! You practiced all ${trainTotalLines} line(s).`;
         showToast('Training complete!');
         updateTrainCounts();
         return;
       }
+      if (trainMode === 'mistakes') {
+        const item = trainQueue.shift();
+        state.path = [...item.path];
+        trainTargetMoves = [...item.path, item.expected];
+        trainIndex = item.path.length;
+        trainHadMistakeInLine = false;
+        renderMainBoard();
+        document.getElementById('train-status').textContent = `Mistake ${trainCompletedLines + 1}/${trainTotalLines}: Find the right move here!`;
+        trainCompletedLines++;
+        return;
+      }
       trainTargetMoves = trainQueue.shift();
       trainIndex = 0;
+      trainHadMistakeInLine = false;
       state.path = [];
       renderMainBoard();
       playOpponentMoveIfNeeded();
@@ -974,9 +1013,9 @@
       if (!allLines.length) return showToast('Add some moves first!');
       trainMode = mode;
       if (mode === 'mistakes') {
-        const mSet = new Set(rep.mistakes || []);
-        trainQueue = allLines.filter(l => mSet.has(lineKey(l)));
-        if (!trainQueue.length) return showToast('No mistakes to review!');
+        rep.mistakeMoves = rep.mistakeMoves || [];
+        trainQueue = [...rep.mistakeMoves];
+        if (!trainQueue.length) return showToast('No mistake moves to review!');
       } else if (mode === 'new') {
         const tSet = new Set(rep.trainedLines || []);
         trainQueue = allLines.filter(l => !tSet.has(lineKey(l)));
@@ -1357,8 +1396,13 @@
       document.getElementById('close-account').addEventListener('click', () => document.getElementById('modal-account').classList.add('hidden'));
       document.getElementById('btn-google-auth').addEventListener('click', async () => {
         if (!fbAuth) return showToast('Firebase unavailable');
-        if (currentUser) await signOut(fbAuth);
-        else await signInWithPopup(fbAuth, new GoogleAuthProvider());
+        try {
+          if (currentUser) await signOut(fbAuth);
+          else await signInWithPopup(fbAuth, new GoogleAuthProvider());
+        } catch (err) {
+          console.error('Auth error:', err);
+          showToast(`Sign-in error: ${err.code || err.message}`);
+        }
       });
       document.getElementById('btn-sync-games').addEventListener('click', syncAllGames);
 
