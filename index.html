@@ -1843,6 +1843,90 @@
         }
       });
 
+      // Toggle Opening Book panel + filters
+      document.getElementById('btn-toggle-book').addEventListener('click', () => {
+        const panel = document.getElementById('opening-book-panel');
+        panel.classList.toggle('hidden');
+        state.bookOpen = !panel.classList.contains('hidden');
+        renderOpeningBook();
+      });
+      document.getElementById('book-source-filter').addEventListener('change', renderOpeningBook);
+      document.getElementById('book-speed-filter').addEventListener('change', renderOpeningBook);
+
+      // Save Move Note
+      document.getElementById('move-note-input').addEventListener('input', (e) => {
+        const node = getNodeAtPath(state.path);
+        if (node && state.path.length > 0) {
+          node.note = e.target.value;
+          saveState();
+          renderMoveTree();
+        }
+      });
+
+      // Context menu actions (annotations + delete move)
+      document.querySelectorAll('.ctx-nag-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!ctxTargetPath) return;
+          const node = getNodeAtPath(ctxTargetPath);
+          if (node) {
+            node.nag = btn.dataset.ctxNag;
+            saveState();
+            renderAll();
+          }
+          closeContextMenu();
+        });
+      });
+      document.getElementById('ctx-delete-move').addEventListener('click', () => {
+        if (ctxTargetPath) deleteMoveAtPath(ctxTargetPath);
+        closeContextMenu();
+      });
+      document.addEventListener('click', (e) => {
+        const menu = document.getElementById('move-context-menu');
+        if (!menu.classList.contains('hidden') && !menu.contains(e.target)) {
+          closeContextMenu();
+        }
+      });
+
+      // Training buttons
+      document.getElementById('btn-start-train-all').addEventListener('click', () => startTraining('all'));
+      document.getElementById('btn-start-train-new').addEventListener('click', () => startTraining('new'));
+      document.getElementById('btn-start-train-mistakes').addEventListener('click', () => startTraining('mistakes'));
+      document.getElementById('btn-train-stop').addEventListener('click', stopTraining);
+      document.getElementById('btn-train-skip').addEventListener('click', () => {
+        if (!state.train.active) return;
+        state.train.index += 1;
+        loadTrainingItem();
+      });
+      document.getElementById('btn-train-hint').addEventListener('click', () => {
+        if (!state.train.active || !state.train.expectedSan) return;
+        const fb = document.getElementById('train-feedback');
+        fb.textContent = `Hint: ${state.train.expectedSan}`;
+        fb.className = 'p-3 rounded-xl bg-[#f5a623]/15 border border-[#f5a623]/40 text-xs font-bold text-[#f5a623]';
+      });
+
+      // Account sync button
+      document.getElementById('btn-save-sync').addEventListener('click', syncAllAccounts);
+
+      // Keyboard navigation (Left / Right / Home / End) with sound
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (document.getElementById('view-repertoire').classList.contains('hidden')) return;
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          document.getElementById('btn-nav-prev').click();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          document.getElementById('btn-nav-next').click();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          document.getElementById('btn-nav-start').click();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          document.getElementById('btn-nav-end').click();
+        }
+      });
+
       const btnInstall = document.getElementById('btn-install-pwa');
       let deferredInstallPrompt = null;
       window.addEventListener('beforeinstallprompt', (e) => {
