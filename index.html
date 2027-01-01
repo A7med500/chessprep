@@ -689,6 +689,9 @@
     let audioCtx = null;
     let transpositionCache = new Map();
     let lastCachedGamesCount = 0;
+    let fenIndex = null;
+    let fenIndexBuilding = false;
+    let fenIndexGamesCount = 0;
     // ==================== INDEXEDDB FOR UNLIMITED SYNCED GAMES ====================
     const IDB_NAME = 'chessprep_games_db';
     const IDB_STORE = 'games_store';
@@ -1371,6 +1374,49 @@
       input.value = (node && state.path.length > 0) ? (node.note || '') : '';
     }
 
+    async function buildFenIndex() {
+      if (fenIndexBuilding || state.syncedGames.length === 0) return;
+      fenIndexBuilding = true;
+      const games = state.syncedGames;
+      const total = games.length;
+      const newIndex = new Map();
+      const tempChess = new Chess();
+      const content = document.getElementById('opening-book-content');
+
+      for (let i = 0; i < total; i++) {
+        const g = games[i];
+        if (!g.moves) continue;
+        const arr = g.moves.split(' ');
+        const limit = Math.min(arr.length, 48); // First 24 full moves covers all openings & transpositions
+        tempChess.reset();
+        for (let ply = 0; ply < limit; ply++) {
+          const san = arr[ply];
+          if (!san) break;
+          const fenKey = tempChess.fen().split(' ').slice(0, 4).join(' ');
+          let bucket = newIndex.get(fenKey);
+          if (!bucket) {
+            bucket = [];
+            newIndex.set(fenKey, bucket);
+          }
+          bucket.push([i, san]);
+          const mv = tempChess.move(san);
+          if (!mv) break;
+        }
+        if (i % 60 === 0) {
+          if (content && !document.getElementById('opening-book-panel').classList.contains('hidden')) {
+            const pct = Math.round(((i + 1) / total) * 100);
+            content.innerHTML = `<div class="text-center py-4 text-neutral-400">Indexing transpositions (${pct}%)...<br/><span class="text-[10px] text-neutral-500">One-time fast build for ${total} games</span></div>`;
+          }
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+
+      fenIndex = newIndex;
+      fenIndexGamesCount = total;
+      fenIndexBuilding = false;
+      renderOpeningBook();
+    }
+
     function renderOpeningBook() {
       const panel = document.getElementById('opening-book-panel');
       if (panel.classList.contains('hidden')) return;
@@ -1378,76 +1424,39 @@
       const srcFilter = document.getElementById('book-source-filter').value;
       const spdFilter = document.getElementById('book-speed-filter').value;
       const curFen = chess.fen().split(' ').slice(0, 4).join(' ');
-      const curPly = state.path.length;
-      const pathMoves = state.path;
 
-      // Reset cache if games list changed
-      if (state.syncedGames.length !== lastCachedGamesCount) {
-        transpositionCache.clear();
-        lastCachedGamesCount = state.syncedGames.length;
-      }
-
-      const moveMap = {};
-      const matching = [];
-
-      // Fast check using transposition cache if we already indexed this FEN
-      const cacheKey = `${curFen}|${srcFilter}|${spdFilter}`;
-      if (transpositionCache.has(cacheKey)) {
-        const cached = transpositionCache.get(cacheKey);
-        content.innerHTML = cached;
+      if (state.syncedGames.length === 0) {
+        content.innerHTML = `<div class="text-center py-4 text-neutral-500">No synced games reached this position.<br/><span class="text-[10px]">Connect Lichess / Chess.com in Account.</span></div>`;
         return;
       }
 
-      // Limit transposition replay to reasonable opening depth (ply <= 24) for instant speed
-      const useFenMatch = curPly > 0 && curPly <= 24;
-      const tempChess = useFenMatch ? new Chess() : null;
+      // Build the Lichess-style transposition index once in the background
+      if (!fenIndex || fenIndexGamesCount !== state.syncedGames.length) {
+        if (!fenIndexBuilding) buildFenIndex();
+        return;
+      }
 
-      for (let i = 0; i < state.syncedGames.length; i++) {
-        const g = state.syncedGames[i];
+      const entries = fenIndex.get(curFen) || [];
+      const moveMap = {};
+      const matching = [];
+
+      for (let eIdx = 0; eIdx < entries.length; eIdx++) {
+        const [gameIdx, nextSan] = entries[eIdx];
+        const g = state.syncedGames[gameIdx];
+        if (!g) continue;
         if (srcFilter !== 'all' && g.source !== srcFilter) continue;
         if (spdFilter !== 'all' && g.speed !== spdFilter) continue;
 
-        let nextSan = null;
-        if (g.positions && g.positions[curFen]) {
-          nextSan = g.positions[curFen];
-        } else if (g.moves) {
-          const arr = g.moves.split(' ');
-          if (arr.length > curPly) {
-            // 1) Fast exact move-order check first
-            let exactMatch = true;
-            for (let p = 0; p < curPly; p++) {
-              if (arr[p] !== pathMoves[p]) { exactMatch = false; break; }
-            }
-            if (exactMatch) {
-              nextSan = arr[curPly];
-            } else if (useFenMatch && tempChess) {
-              // 2) Transposition check: replay first curPly moves to compare board FEN
-              tempChess.reset();
-              let ok = true;
-              for (let p = 0; p < curPly; p++) {
-                if (!tempChess.move(arr[p])) { ok = false; break; }
-              }
-              if (ok && tempChess.fen().split(' ').slice(0, 4).join(' ') === curFen) {
-                nextSan = arr[curPly];
-              }
-            }
-          }
-        }
-
-        if (nextSan) {
-          matching.push(g);
-          if (!moveMap[nextSan]) moveMap[nextSan] = { san: nextSan, count: 0, w: 0, d: 0, b: 0 };
-          moveMap[nextSan].count += 1;
-          if (g.winner === 'white') moveMap[nextSan].w += 1;
-          else if (g.winner === 'black') moveMap[nextSan].b += 1;
-          else moveMap[nextSan].d += 1;
-        }
+        matching.push(g);
+        if (!moveMap[nextSan]) moveMap[nextSan] = { san: nextSan, count: 0, w: 0, d: 0, b: 0 };
+        moveMap[nextSan].count += 1;
+        if (g.winner === 'white') moveMap[nextSan].w += 1;
+        else if (g.winner === 'black') moveMap[nextSan].b += 1;
+        else moveMap[nextSan].d += 1;
       }
 
       if (matching.length === 0) {
-        const emptyHtml = `<div class="text-center py-4 text-neutral-500">No synced games reached this position.<br/><span class="text-[10px]">Connect Lichess / Chess.com in Account.</span></div>`;
-        transpositionCache.set(cacheKey, emptyHtml);
-        content.innerHTML = emptyHtml;
+        content.innerHTML = `<div class="text-center py-4 text-neutral-500">No synced games reached this position.<br/><span class="text-[10px]">(Includes all transpositions)</span></div>`;
         return;
       }
 
@@ -1473,9 +1482,7 @@
           <span class="shrink-0 ml-2 font-semibold">${g.result || '*'} • ${g.speed}</span>
         </div>`).join('');
 
-      const finalHtml = `${rows}<div class="mt-2 pt-1"><div class="text-[10px] font-bold text-neutral-500 mb-1">Recent Games (${matching.length})</div>${recent}</div>`;
-      transpositionCache.set(cacheKey, finalHtml);
-      content.innerHTML = finalHtml;
+      content.innerHTML = `${rows}<div class="mt-2 pt-1"><div class="text-[10px] font-bold text-neutral-500 mb-1">Recent Games (${matching.length})</div>${recent}</div>`;
     }
 
     function renderAll() {
