@@ -1806,86 +1806,45 @@
       });
 
       document.getElementById('btn-nav-start').addEventListener('click', () => {
-        state.path = []; syncChessToPath(); renderAll();
+        if (state.path.length > 0) {
+          state.path = []; syncChessToPath(); playSound('move'); renderAll();
+        }
       });
       document.getElementById('btn-nav-prev').addEventListener('click', () => {
-        if (state.path.length > 0) { state.path.pop(); syncChessToPath(); renderAll(); }
+        if (state.path.length > 0) {
+          state.path.pop(); syncChessToPath(); playSound('move'); renderAll();
+        }
       });
       document.getElementById('btn-nav-next').addEventListener('click', () => {
         const node = getNodeAtPath(state.path);
         const keys = node ? Object.keys(node.children || {}) : [];
-        if (keys.length > 0) { state.path.push(keys[0]); syncChessToPath(); renderAll(); }
+        if (keys.length > 0) {
+          state.path.push(keys[0]);
+          syncChessToPath();
+          const last = getLastMoveInfo();
+          playSound(last && last.captured ? 'capture' : 'move');
+          renderAll();
+        }
       });
       document.getElementById('btn-nav-end').addEventListener('click', () => {
+        let moved = false;
         let node = getNodeAtPath(state.path);
         while (node && Object.keys(node.children || {}).length > 0) {
           const k = Object.keys(node.children)[0];
           state.path.push(k);
           node = node.children[k];
+          moved = true;
         }
-        syncChessToPath(); renderAll();
+        if (moved) {
+          syncChessToPath();
+          const last = getLastMoveInfo();
+          playSound(last && last.captured ? 'capture' : 'move');
+          renderAll();
+        }
       });
 
-      document.addEventListener('keydown', (e) => {
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-        if (document.getElementById('view-repertoire').classList.contains('hidden')) return;
-        if (state.activeTab !== 'build') return;
-        if (e.key === 'ArrowLeft') document.getElementById('btn-nav-prev').click();
-        else if (e.key === 'ArrowRight') document.getElementById('btn-nav-next').click();
-        else if (e.key === 'Home') document.getElementById('btn-nav-start').click();
-        else if (e.key === 'End') document.getElementById('btn-nav-end').click();
-      });
-
-      document.getElementById('btn-toggle-book').addEventListener('click', () => {
-        document.getElementById('opening-book-panel').classList.toggle('hidden');
-        renderOpeningBook();
-      });
-      document.getElementById('book-source-filter').addEventListener('change', renderOpeningBook);
-      document.getElementById('book-speed-filter').addEventListener('change', renderOpeningBook);
-
-      document.getElementById('move-note-input').addEventListener('input', (e) => {
-        const node = getNodeAtPath(state.path);
-        if (!node || state.path.length === 0) return;
-        node.note = e.target.value;
-        saveState();
-        renderMoveTree();
-      });
-
-      document.querySelectorAll('.ctx-nag-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          if (!ctxTargetPath) return;
-          const node = getNodeAtPath(ctxTargetPath);
-          if (node) {
-            node.nag = btn.dataset.ctxNag;
-            saveState();
-            renderAll();
-          }
-          closeContextMenu();
-        });
-      });
-      document.getElementById('ctx-delete-move').addEventListener('click', () => {
-        if (ctxTargetPath) deleteMoveAtPath(ctxTargetPath);
-        closeContextMenu();
-      });
-      document.addEventListener('click', (e) => {
-        if (!e.target.closest('#move-context-menu')) closeContextMenu();
-      });
-
-      document.getElementById('btn-start-train-all').addEventListener('click', () => startTraining('all'));
-      document.getElementById('btn-start-train-new').addEventListener('click', () => startTraining('new'));
-      document.getElementById('btn-start-train-mistakes').addEventListener('click', () => startTraining('mistakes'));
-      document.getElementById('btn-train-hint').addEventListener('click', () => {
-        if (state.train.active && state.train.expectedSan) showToast(`Hint: ${state.train.expectedSan}`);
-      });
-      document.getElementById('btn-train-skip').addEventListener('click', () => {
-        if (state.train.active) { state.train.index += 1; loadTrainingItem(); }
-      });
-      document.getElementById('btn-train-stop').addEventListener('click', stopTraining);
-
-      document.getElementById('btn-save-sync').addEventListener('click', syncAllAccounts);
-
-      let deferredInstallPrompt = null;
       const btnInstall = document.getElementById('btn-install-pwa');
+      let deferredInstallPrompt = null;
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         deferredInstallPrompt = e;
