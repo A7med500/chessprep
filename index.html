@@ -500,8 +500,7 @@
       await idbSet('appState', state);
       if (currentUser && fbDb) {
         try {
-          const cleanState = JSON.parse(JSON.stringify(state));
-          await setDoc(doc(fbDb, 'users', currentUser.uid), { state: cleanState, updatedAt: Date.now() }, { merge: true });
+          await setDoc(doc(fbDb, 'users', currentUser.uid), { stateJson: JSON.stringify(state), updatedAt: Date.now() }, { merge: true });
         } catch (e) {}
       }
     }
@@ -509,11 +508,15 @@
       if (!currentUser || !fbDb) return;
       try {
         const snap = await getDoc(doc(fbDb, 'users', currentUser.uid));
-        if (snap.exists() && snap.data().state) {
-          state = Object.assign(state, snap.data().state);
-          await idbSet('appState', state);
-          renderDashboard();
-          if (state.activeRepId) renderWorkspace();
+        if (snap.exists()) {
+          const d = snap.data();
+          const cloudState = d.stateJson ? JSON.parse(d.stateJson) : d.state;
+          if (cloudState) {
+            state = Object.assign(state, cloudState);
+            await idbSet('appState', state);
+            renderDashboard();
+            if (state.activeRepId) renderWorkspace();
+          }
         }
       } catch (e) {}
     }
@@ -1656,8 +1659,7 @@
         if (!currentUser || !fbDb) { st.textContent = 'Sign in with Google first.'; return showToast('Sign in first'); }
         st.textContent = 'Uploading to Cloud...';
         try {
-          const cleanState = JSON.parse(JSON.stringify(state));
-          await setDoc(doc(fbDb, 'users', currentUser.uid), { state: cleanState, updatedAt: Date.now() }, { merge: true });
+          await setDoc(doc(fbDb, 'users', currentUser.uid), { stateJson: JSON.stringify(state), updatedAt: Date.now() }, { merge: true });
           st.textContent = 'Cloud updated! Now open your phone and press Pull from Cloud.';
           showToast('Pushed to Cloud!');
         } catch (e) {
@@ -1671,8 +1673,10 @@
         st.textContent = 'Downloading from Cloud...';
         try {
           const snap = await getDoc(doc(fbDb, 'users', currentUser.uid));
-          if (snap.exists() && snap.data().state) {
-            state = Object.assign(state, snap.data().state);
+          const d = snap.exists() ? snap.data() : null;
+          const cloudState = d ? (d.stateJson ? JSON.parse(d.stateJson) : d.state) : null;
+          if (cloudState) {
+            state = Object.assign(state, cloudState);
             await idbSet('appState', state);
             renderDashboard();
             if (state.activeRepId) renderWorkspace();
