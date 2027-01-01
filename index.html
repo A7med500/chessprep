@@ -1114,48 +1114,95 @@
     async function syncAllGames() {
       const lu = document.getElementById('input-lichess').value.trim();
       const cu = document.getElementById('input-chesscom').value.trim();
+      if (!lu && !cu) {
+        showToast('Enter Lichess or Chess.com username');
+        return;
+      }
       state.lichessUser = lu; state.chesscomUser = cu;
-      await saveState();
       const prog = document.getElementById('sync-progress');
+      const btn = document.getElementById('btn-sync-games');
       const collected = [];
+      prog.textContent = 'Starting sync...';
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      saveState().catch(e => console.warn('saveState warning:', e));
       try {
         if (lu) {
-          prog.textContent = `Fetching Lichess games for ${lu}...`;
-          const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(lu)}?moves=true&pgnInJson=true&opening=false`, { headers: { Accept: 'application/x-ndjson' } });
+          prog.textContent = `Connecting to Lichess for ${lu}...`;
+          const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(lu)}?moves=true&pgnInJson=true&opening=false`, {
+            headers: { Accept: 'application/x-ndjson' }
+          });
           if (!res.ok) throw new Error(`Lichess HTTP ${res.status}`);
-          const text = await res.text();
-          for (const line of text.split('\n')) {
-            if (!line.trim()) continue;
-            const g = JSON.parse(line);
-            if (g.moves) collected.push({ id: g.id, moves: g.moves.split(' ') });
-            if (collected.length % 100 === 0) prog.textContent = `Fetched ${collected.length} games from Lichess...`;
+          if (res.body && res.body.getReader) {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buf = '';
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buf += decoder.decode(value, { stream: true });
+              const lines = buf.split('\n');
+              buf = lines.pop();
+              for (const line of lines) {
+                if (!line.trim()) continue;
+                try {
+                  const g = JSON.parse(line);
+                  if (g.moves) collected.push({ id: g.id, moves: g.moves.split(' ') });
+                } catch (e) {}
+              }
+              prog.textContent = `Fetched ${collected.length} games from Lichess...`;
+            }
+            if (buf.trim()) {
+              try {
+                const g = JSON.parse(buf);
+                if (g.moves) collected.push({ id: g.id, moves: g.moves.split(' ') });
+              } catch (e) {}
+            }
+          } else {
+            const text = await res.text();
+            for (const line of text.split('\n')) {
+              if (!line.trim()) continue;
+              try {
+                const g = JSON.parse(line);
+                if (g.moves) collected.push({ id: g.id, moves: g.moves.split(' ') });
+              } catch (e) {}
+            }
           }
+          prog.textContent = `Lichess done: ${collected.length} games.`;
         }
         if (cu) {
-          prog.textContent = `Fetching Chess.com games for ${cu}...`;
+          prog.textContent = `Fetching Chess.com archives for ${cu}...`;
           const archRes = await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(cu)}/games/archives`);
           if (!archRes.ok) throw new Error(`Chess.com HTTP ${archRes.status}`);
           const arch = await archRes.json();
-          for (const url of (arch.archives || [])) {
-            const gRes = await fetch(url);
-            const data = await gRes.json();
-            for (const g of (data.games || [])) {
-              if (!g.pgn) continue;
-              const tmp = new Chess();
-              if (tmp.load_pgn(g.pgn)) collected.push({ id: g.url, moves: tmp.history() });
-            }
-            prog.textContent = `Fetched ${collected.length} games total...`;
+          const urls = arch.archives || [];
+          for (let i = 0; i < urls.length; i++) {
+            try {
+              const gRes = await fetch(urls[i]);
+              if (!gRes.ok) continue;
+              const data = await gRes.json();
+              for (const g of (data.games || [])) {
+                if (!g.pgn) continue;
+                const tmp = new Chess();
+                if (tmp.load_pgn(g.pgn)) collected.push({ id: g.url, moves: tmp.history() });
+              }
+            } catch (e) {}
+            prog.textContent = `Chess.com ${i + 1}/${urls.length} — ${collected.length} games total...`;
           }
         }
         syncedGames = collected;
         fenIndex = null;
         await idbSet('syncedGames', syncedGames);
         await idbSet('fenIndex', null);
-        prog.textContent = `Synced ${syncedGames.length} games!`;
+        prog.textContent = `Done! Synced ${syncedGames.length} games.`;
         showToast(`Synced ${syncedGames.length} games`);
       } catch (e) {
         console.error('Sync error:', e);
         prog.textContent = `Sync error: ${e.message || 'Check usernames or connection'}`;
+        showToast('Sync error — check message');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
       }
     }
 
