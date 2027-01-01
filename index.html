@@ -359,6 +359,11 @@
         </div>
         <button id="btn-google-auth" class="px-3 py-1.5 rounded-lg bg-white text-black text-xs font-semibold">Sign in with Google</button>
       </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-cloud-push" class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">↑ Push to Cloud</button>
+        <button id="btn-cloud-pull" class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">↓ Pull from Cloud</button>
+      </div>
+      <div id="cloud-sync-status" class="text-[11px] text-neutral-400 text-center"></div>
       <div>
         <label class="block text-xs text-neutral-400 mb-1">Lichess Username</label>
         <input id="input-lichess" type="text" placeholder="Your Lichess username" class="w-full rounded-xl bg-[#0d0d0d] border border-[#333] px-3 py-2 text-sm focus:outline-none focus:border-[#f5a623]" />
@@ -367,7 +372,7 @@
         <label class="block text-xs text-neutral-400 mb-1">Chess.com Username</label>
         <input id="input-chesscom" type="text" placeholder="Your Chess.com username" class="w-full rounded-xl bg-[#0d0d0d] border border-[#333] px-3 py-2 text-sm focus:outline-none focus:border-[#f5a623]" />
       </div>
-      <button id="btn-sync-games" class="w-full py-2.5 rounded-xl bg-[#f5a623] hover:bg-[#ffb73b] text-[#0d0d0d] text-sm font-bold">Save & Sync All Games (Unlimited)</button>
+      <button id="btn-sync-games" class="w-full py-2.5 rounded-xl bg-[#f5a623] hover:bg-[#ffb73b] text-[#0d0d0d] text-sm font-bold">Import Lichess & Chess.com Games</button>
       <div id="sync-progress" class="text-xs text-neutral-400 text-center"></div>
     </div>
   </div>
@@ -1645,6 +1650,40 @@
         }
       });
       document.getElementById('btn-sync-games').addEventListener('click', syncAllGames);
+      document.getElementById('btn-cloud-push').addEventListener('click', async () => {
+        const st = document.getElementById('cloud-sync-status');
+        if (!currentUser || !fbDb) { st.textContent = 'Sign in with Google first.'; return showToast('Sign in first'); }
+        st.textContent = 'Uploading to Cloud...';
+        try {
+          await setDoc(doc(fbDb, 'users', currentUser.uid), { state, updatedAt: Date.now() }, { merge: true });
+          st.textContent = 'Cloud updated! Now open your phone and press Pull from Cloud.';
+          showToast('Pushed to Cloud!');
+        } catch (e) {
+          st.textContent = `Push error: ${e.message}`;
+          showToast('Cloud push failed');
+        }
+      });
+      document.getElementById('btn-cloud-pull').addEventListener('click', async () => {
+        const st = document.getElementById('cloud-sync-status');
+        if (!currentUser || !fbDb) { st.textContent = 'Sign in with Google first.'; return showToast('Sign in first'); }
+        st.textContent = 'Downloading from Cloud...';
+        try {
+          const snap = await getDoc(doc(fbDb, 'users', currentUser.uid));
+          if (snap.exists() && snap.data().state) {
+            state = Object.assign(state, snap.data().state);
+            await idbSet('appState', state);
+            renderDashboard();
+            if (state.activeRepId) renderWorkspace();
+            st.textContent = `Synced! Loaded ${state.repertoires.length} repertoire(s).`;
+            showToast('Pulled from Cloud!');
+          } else {
+            st.textContent = 'No cloud data found yet. Press Push to Cloud on your laptop first.';
+          }
+        } catch (e) {
+          st.textContent = `Pull error: ${e.message}`;
+          showToast('Cloud pull failed');
+        }
+      });
 
       // Keyboard arrows
       document.addEventListener('keydown', (e) => {
