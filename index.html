@@ -2,527 +2,493 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChessPrep - My Repertoires</title>
-  <meta name="theme-color" content="#0d0d0d" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChessPrep - Opening Repertoire Studio</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <meta name="theme-color" content="#0d0d0d" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background-color: #0d0d0d;
-      color: #f5f5f5;
-      margin: 0;
-      padding: 0;
-      overflow-x: hidden;
-    }
-    .board-grid {
-      display: grid;
-      grid-template-columns: repeat(8, 1fr);
-      grid-template-rows: repeat(8, 1fr);
-      aspect-ratio: 1 / 1;
-      user-select: none;
-    }
-    .piece-shadow {
-      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
-    }
-    /* Custom Scrollbar */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #141414; }
-    ::-webkit-scrollbar-thumb { background: #2e2e2e; border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: #444; }
+    body { font-family: 'Inter', sans-serif; background: #0d0d0d; color: #f3f4f6; margin: 0; overflow-x: hidden; }
+    .board-grid { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); aspect-ratio: 1 / 1; user-select: none; touch-action: none; }
+    .sq-light { background: #f0d9b5; }
+    .sq-dark { background: #b58863; }
+    .sq-selected { box-shadow: inset 0 0 0 3px #f5a623; }
+    .sq-last { background: rgba(245, 166, 35, 0.45) !important; }
+    .sq-hint { box-shadow: inset 0 0 0 4px #10b981; }
+    .piece-img { width: 88%; height: 88%; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+    .drag-ghost { position: fixed; pointer-events: none; z-index: 9999; width: 64px; height: 64px; transform: translate(-50%, -50%); opacity: 0.92; filter: drop-shadow(0 8px 16px rgba(0,0,0,0.6)); }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #333; border-radius: 999px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
   </style>
 </head>
-<body class="min-h-screen flex flex-col bg-[#0d0d0d] text-neutral-100 pb-20 md:pb-16">
+<body class="min-h-screen flex flex-col bg-[#0d0d0d] text-neutral-100">
 
-  <!-- ==================== TOP HEADER ==================== -->
-  <header class="sticky top-0 z-40 bg-[#0d0d0d]/95 backdrop-blur border-b border-[#222]">
-    <div class="max-w-6xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-9 h-9 rounded-xl bg-[#f5a623] text-[#0d0d0d] flex items-center justify-center text-xl font-bold shadow shrink-0">♞</div>
-        <div class="leading-tight truncate">
-          <div class="text-sm sm:text-base font-extrabold tracking-tight text-white">ChessPrep</div>
-          <div class="text-[10px] text-neutral-400 hidden sm:block">Opening Repertoire Studio</div>
+  <!-- Toast -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] hidden px-4 py-2 rounded-xl bg-[#1f1f1f] border border-[#f5a623]/50 text-sm font-medium text-[#f5a623] shadow-2xl"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 bg-[#0d0d0d]/95 backdrop-blur border-b border-[#222] px-4 py-3">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-[#f5a623] text-[#0d0d0d] flex items-center justify-center text-xl font-bold shadow">♞</div>
+        <div>
+          <h1 class="text-base font-bold leading-tight">ChessPrep</h1>
+          <p class="text-[11px] text-neutral-400">Opening Repertoire Studio</p>
         </div>
       </div>
-
-      <div class="flex items-center gap-2 shrink-0">
-        <button id="btn-install-pwa" class="hidden px-2.5 py-1.5 rounded-lg bg-[#1c1c1c] hover:bg-[#262626] border border-[#333] text-xs font-semibold text-neutral-200 flex items-center gap-1 transition">
-          <span>↗</span><span>Install</span>
-        </button>
-        <button id="btn-sync-badge" class="px-2.5 py-1.5 rounded-full bg-[#161616] border border-[#2a2a2a] text-[11px] font-semibold flex items-center gap-1.5 text-neutral-300">
+      <div class="flex items-center gap-2">
+        <button id="btn-install" class="hidden px-3 py-1.5 rounded-lg bg-[#1a1a1a] hover:bg-[#252525] border border-[#333] text-xs font-medium">Install</button>
+        <button id="btn-account-top" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#1a1a1a] hover:bg-[#252525] border border-[#333] text-xs font-medium">
           <span id="sync-dot" class="w-2 h-2 rounded-full bg-neutral-500"></span>
-          <span id="sync-text">Not signed in</span>
+          <span id="sync-label">Account</span>
         </button>
-        <button id="btn-open-create" class="px-3 py-1.5 rounded-lg bg-[#f5a623] hover:bg-[#e59819] text-black text-xs font-bold transition shadow">
-          + Create
-        </button>
+        <button id="btn-open-create" class="px-3.5 py-1.5 rounded-lg bg-[#f5a623] hover:bg-[#ffb73b] text-[#0d0d0d] text-xs font-semibold shadow">+ Create</button>
       </div>
     </div>
   </header>
 
-  <!-- ==================== TOAST NOTIFICATION ==================== -->
-  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[100] bg-[#1f1f1f] border border-[#f5a623]/60 text-white px-4 py-2 rounded-xl shadow-2xl text-xs font-semibold max-w-[92vw] text-center"></div>
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5 pb-24">
 
-  <!-- ==================== MAIN CONTENT ==================== -->
-  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-4 py-4">
-
-    <!-- VIEW: HOME / MY REPERTOIRES -->
-    <section id="view-home" class="space-y-4">
-      <div class="flex items-center justify-between gap-2">
-        <div>
-          <h1 class="text-lg sm:text-xl font-extrabold text-white">My Repertoires</h1>
-          <p class="text-xs text-neutral-400">Build, train, and review your opening lines.</p>
-        </div>
-        <div class="text-xs text-neutral-400 font-semibold" id="home-games-count"></div>
+    <!-- VIEW 1: Dashboard (My Repertoires) -->
+    <section id="view-dashboard">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold">My Repertoires</h2>
+        <span id="rep-count" class="text-xs text-neutral-400">0 repertoires</span>
       </div>
-
-      <div id="repertoires-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-
-      <div id="home-empty" class="hidden bg-[#161616] border border-[#262626] rounded-2xl p-8 text-center space-y-3">
-        <div class="text-4xl">♞</div>
-        <h2 class="text-base font-bold text-white">No repertoires yet</h2>
-        <p class="text-xs text-neutral-400 max-w-xs mx-auto">Create your first opening repertoire from the standard starting position or design your own custom position.</p>
-        <button id="btn-empty-create" class="px-4 py-2 rounded-lg bg-[#f5a623] hover:bg-[#e59819] text-black font-bold text-xs transition">+ Create Repertoire</button>
+      <div id="repertoires-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      <div id="empty-state" class="hidden text-center py-16 px-4 rounded-2xl border border-dashed border-[#2b2b2b] bg-[#141414]">
+        <div class="text-5xl mb-3">♞</div>
+        <h3 class="text-base font-semibold mb-1">No repertoires yet</h3>
+        <p class="text-xs text-neutral-400 mb-5">Create your first opening repertoire or start from your own custom position.</p>
+        <button id="btn-empty-create" class="px-5 py-2.5 rounded-xl bg-[#f5a623] hover:bg-[#ffb73b] text-[#0d0d0d] text-sm font-semibold">+ Create Repertoire</button>
       </div>
     </section>
 
-    <!-- VIEW: REPERTOIRE WORKSPACE (BUILD / TRAIN / STATS) -->
-    <section id="view-repertoire" class="hidden space-y-3">
-      <!-- Top Bar -->
-      <div class="bg-[#161616] border border-[#262626] rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <button id="btn-back-home" class="px-2.5 py-1.5 rounded-lg bg-[#222] hover:bg-[#2c2c2c] border border-[#333] text-xs font-semibold text-neutral-200 transition">← Back</button>
-          <div class="min-w-0">
+    <!-- VIEW 2: Workspace (Build / Train / Stats) -->
+    <section id="view-workspace" class="hidden">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3">
+          <button id="btn-back" class="px-3 py-1.5 rounded-lg bg-[#1a1a1a] hover:bg-[#262626] border border-[#333] text-xs font-medium">← Back</button>
+          <div>
             <div class="flex items-center gap-2">
-              <h2 id="ws-rep-name" class="text-sm sm:text-base font-extrabold text-white truncate">Repertoire</h2>
-              <span id="ws-rep-color" class="px-1.5 py-0.5 rounded bg-white text-black text-[10px] font-bold">White</span>
+              <h2 id="ws-title" class="text-base font-bold">Repertoire</h2>
+              <span id="ws-color-badge" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#222] text-neutral-200">White</span>
             </div>
-            <div id="ws-rep-moves" class="text-[11px] text-neutral-400">0 moves</div>
+            <p id="ws-subtitle" class="text-[11px] text-neutral-400">0 moves</p>
           </div>
         </div>
-
-        <div class="flex items-center gap-1 bg-[#111] p-1 rounded-xl border border-[#2a2a2a]">
-          <button data-ws-tab="build" class="ws-tab-btn px-3 py-1 rounded-lg text-xs font-bold bg-[#f5a623] text-black transition">Build</button>
-          <button data-ws-tab="train" class="ws-tab-btn px-3 py-1 rounded-lg text-xs font-bold text-neutral-400 hover:text-white transition">Train</button>
-          <button data-ws-tab="stats" class="ws-tab-btn px-3 py-1 rounded-lg text-xs font-bold text-neutral-400 hover:text-white transition">Stats</button>
+        <div class="flex items-center gap-1 bg-[#161616] p-1 rounded-xl border border-[#2a2a2a]">
+          <button data-tab="build" class="ws-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#f5a623] text-[#0d0d0d]">Build</button>
+          <button data-tab="train" class="ws-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-neutral-300 hover:bg-[#222]">Train</button>
+          <button data-tab="stats" class="ws-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-neutral-300 hover:bg-[#222]">Stats</button>
         </div>
       </div>
 
-      <!-- Workspace Grid -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-        <!-- LEFT: BOARD + CONTROLS UNDER BOARD -->
-        <div class="lg:col-span-5 xl:col-span-5 space-y-2.5 max-w-[520px] w-full mx-auto">
-          <div id="main-board" class="board-grid w-full rounded-xl overflow-hidden border-2 border-[#2a2a2a] bg-[#b58863] shadow-2xl"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left: Board & Controls -->
+        <div class="lg:col-span-5 flex flex-col items-center">
+          <div id="main-board" class="board-grid w-full max-w-[440px] rounded-xl overflow-hidden shadow-2xl border border-[#2c2c2c]"></div>
 
-          <!-- Row 1: Flip, Turn Status, Delete Move -->
-          <div class="flex items-center justify-between gap-2 px-0.5">
-            <button id="btn-flip-board" class="px-3 py-2 rounded-xl bg-[#1a1a1a] hover:bg-[#242424] border border-[#2e2e2e] text-xs font-semibold text-neutral-200 transition">⇅ Flip board</button>
-            <div id="turn-indicator" class="text-xs font-bold text-neutral-300">White to move</div>
-            <button id="btn-delete-move" class="px-3 py-2 rounded-xl bg-[#1a1a1a] hover:bg-red-900/40 border border-[#2e2e2e] hover:border-red-500/50 text-xs font-semibold text-red-400 transition">Delete</button>
+          <!-- Flip / Turn / Delete -->
+          <div class="w-full max-w-[440px] flex items-center justify-between mt-3 gap-2">
+            <button id="btn-flip" class="px-3 py-1.5 rounded-lg bg-[#1a1a1a] hover:bg-[#262626] border border-[#333] text-xs font-medium">⇅ Flip board</button>
+            <span id="turn-indicator" class="text-xs text-neutral-300 font-medium">White to move</span>
+            <button id="btn-delete-move" class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 text-xs font-medium">Delete</button>
           </div>
 
-          <!-- Row 2: Book Button + Navigation Bar directly under the board -->
-          <div class="flex items-center justify-between gap-2 bg-[#161616] border border-[#262626] rounded-xl p-2">
-            <button id="btn-toggle-book" class="px-3 py-2 rounded-lg bg-[#222] hover:bg-[#2c2c2c] border border-[#333] text-xs font-bold text-neutral-200 flex items-center gap-1.5 transition" title="Toggle Opening Book">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          <!-- Book & Navigation Bar -->
+          <div class="w-full max-w-[440px] flex items-center justify-between mt-2.5 gap-2">
+            <button id="btn-toggle-book" class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1a1a1a] hover:bg-[#262626] border border-[#333] text-xs font-medium">
+              <svg class="w-4 h-4 text-[#f5a623]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
               </svg>
               <span>Book</span>
             </button>
-
             <div class="flex items-center gap-1.5">
-              <button id="nav-first" class="w-10 h-9 rounded-lg bg-[#222] hover:bg-[#2e2e2e] border border-[#333] text-neutral-200 flex items-center justify-center text-sm font-bold transition" title="First move (Home)">⏮</button>
-              <button id="nav-prev" class="w-10 h-9 rounded-lg bg-[#222] hover:bg-[#2e2e2e] border border-[#333] text-neutral-200 flex items-center justify-center text-sm font-bold transition" title="Previous move (←)">◀</button>
-              <button id="nav-next" class="w-10 h-9 rounded-lg bg-[#222] hover:bg-[#2e2e2e] border border-[#333] text-neutral-200 flex items-center justify-center text-sm font-bold transition" title="Next move (→)">▶</button>
-              <button id="nav-last" class="w-10 h-9 rounded-lg bg-[#222] hover:bg-[#2e2e2e] border border-[#333] text-neutral-200 flex items-center justify-center text-sm font-bold transition" title="Last move (End)">⏭</button>
+              <button id="nav-first" class="px-3 py-2 rounded-lg bg-[#1a1a1a] hover:bg-[#262626] border border-[#333] text-xs">⏮</button>
+              <button id="nav-prev" class="px-3 py-2 rounded-lg bg-[#1a1a1a] hover:bg-[#262626] border border-[#333] text-xs">◀</button>
+              <button id="nav-next" class="px-3 py-2 rounded-lg bg-[#1a1a1a] hover:bg-[#262626] border border-[#333] text-xs">▶</button>
+              <button id="nav-last" class="px-3 py-2 rounded-lg bg-[#1a1a1a] hover:bg-[#262626] border border-[#333] text-xs">⏭</button>
             </div>
-
-            <span class="hidden sm:inline text-[10px] text-neutral-500 font-medium">← / →</span>
+            <span class="text-[11px] text-neutral-500 hidden sm:inline">← / →</span>
           </div>
         </div>
 
-        <!-- RIGHT: PANELS (BUILD / TRAIN / STATS) -->
-        <div class="lg:col-span-7 xl:col-span-7 space-y-3">
-          <!-- PANEL: BUILD -->
-          <div id="panel-build" class="space-y-3">
-            <!-- Move Tree -->
-            <div class="bg-[#161616] border border-[#262626] rounded-2xl overflow-hidden">
-              <div class="px-3 py-2 border-b border-[#242424] flex items-center justify-between">
-                <span class="text-xs font-bold text-white">Move Tree</span>
-                <span id="tree-moves-count" class="text-[11px] text-neutral-400">0 moves</span>
+        <!-- Right: Panels -->
+        <div class="lg:col-span-7 flex flex-col gap-4">
+          <!-- Build Panel -->
+          <div id="panel-build" class="flex flex-col gap-4">
+            <div class="bg-[#141414] border border-[#262626] rounded-2xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">Move Tree</h3>
+                <span id="tree-moves-count" class="text-[11px] text-neutral-500">0 moves</span>
               </div>
-              <div id="move-tree" class="p-2.5 max-h-60 overflow-y-auto text-xs space-y-1"></div>
+              <div id="move-tree" class="max-h-48 overflow-y-auto custom-scroll flex flex-wrap gap-1.5 text-sm"></div>
             </div>
 
-            <!-- Opening Book (Hidden until Book button toggled) -->
-            <div id="opening-book-panel" class="hidden bg-[#161616] border border-[#262626] rounded-2xl overflow-hidden">
-              <div class="px-3 py-2 border-b border-[#242424] flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-bold text-[#f5a623]">Opening Book</span>
-                <div class="flex items-center gap-1.5">
-                  <select id="book-source-filter" class="bg-[#111] border border-[#333] rounded-lg px-2 py-1 text-[11px] text-neutral-200 focus:outline-none">
-                    <option value="all">All Sources</option>
-                    <option value="lichess">Lichess</option>
-                    <option value="chesscom">Chess.com</option>
-                  </select>
-                  <select id="book-speed-filter" class="bg-[#111] border border-[#333] rounded-lg px-2 py-1 text-[11px] text-neutral-200 focus:outline-none">
-                    <option value="all">All Speeds</option>
-                    <option value="bullet">Bullet</option>
-                    <option value="blitz">Blitz</option>
-                    <option value="rapid">Rapid</option>
-                    <option value="classical">Classical</option>
-                  </select>
-                </div>
+            <!-- Opening Book (Hidden until toggled) -->
+            <div id="book-panel" class="hidden bg-[#141414] border border-[#262626] rounded-2xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-[#f5a623]">Opening Book (Transpositions)</h3>
+                <span id="book-status" class="text-[11px] text-neutral-400"></span>
               </div>
-              <div id="opening-book-content" class="p-2.5 max-h-64 overflow-y-auto space-y-1.5 text-xs"></div>
+              <div id="book-content" class="max-h-56 overflow-y-auto custom-scroll space-y-1.5 text-xs"></div>
             </div>
 
             <!-- Move Note -->
-            <div class="bg-[#161616] border border-[#262626] rounded-2xl p-3 space-y-1.5">
-              <div class="flex items-center justify-between">
-                <label class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Move Note</label>
-                <button id="btn-save-note" class="text-[10px] font-bold text-[#f5a623] hover:underline">Save</button>
+            <div class="bg-[#141414] border border-[#262626] rounded-2xl p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="text-xs font-semibold uppercase tracking-wider text-neutral-400">Annotation</label>
+                <div id="annotation-bar" class="flex items-center gap-1">
+                  <button type="button" data-nag="!!" class="nag-btn px-2 py-1 rounded-lg bg-[#1f1f1f] hover:bg-[#2a2a2a] border border-[#333] text-xs font-bold text-cyan-400">!!</button>
+                  <button type="button" data-nag="!" class="nag-btn px-2 py-1 rounded-lg bg-[#1f1f1f] hover:bg-[#2a2a2a] border border-[#333] text-xs font-bold text-emerald-400">!</button>
+                  <button type="button" data-nag="!?" class="nag-btn px-2 py-1 rounded-lg bg-[#1f1f1f] hover:bg-[#2a2a2a] border border-[#333] text-xs font-bold text-sky-400">!?</button>
+                  <button type="button" data-nag="?!" class="nag-btn px-2 py-1 rounded-lg bg-[#1f1f1f] hover:bg-[#2a2a2a] border border-[#333] text-xs font-bold text-amber-400">?!</button>
+                  <button type="button" data-nag="?" class="nag-btn px-2 py-1 rounded-lg bg-[#1f1f1f] hover:bg-[#2a2a2a] border border-[#333] text-xs font-bold text-orange-400">?</button>
+                  <button type="button" data-nag="??" class="nag-btn px-2 py-1 rounded-lg bg-[#1f1f1f] hover:bg-[#2a2a2a] border border-[#333] text-xs font-bold text-red-400">??</button>
+                  <button type="button" data-nag="" class="nag-btn px-2 py-1 rounded-lg bg-[#1f1f1f] hover:bg-[#2a2a2a] border border-[#333] text-[10px] text-neutral-400">Clear</button>
+                </div>
               </div>
-              <textarea id="move-note-input" rows="2" placeholder="Add a note for the current move..." class="w-full bg-[#111] border border-[#2d2d2d] rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#f5a623] resize-none"></textarea>
+              <div class="flex items-center justify-between mb-1">
+                <label for="move-note-input" class="text-xs font-semibold uppercase tracking-wider text-neutral-400">Move Note</label>
+                <button id="btn-save-note" class="text-xs font-semibold text-[#f5a623] hover:underline">Save</button>
+              </div>
+              <textarea id="move-note-input" rows="2" placeholder="Add a note for the current move..." class="w-full rounded-xl bg-[#0d0d0d] border border-[#2b2b2b] p-2.5 text-sm text-neutral-100 focus:outline-none focus:border-[#f5a623]"></textarea>
             </div>
           </div>
 
-          <!-- PANEL: TRAIN -->
-          <div id="panel-train" class="hidden bg-[#161616] border border-[#262626] rounded-2xl p-4 space-y-3">
+          <!-- Train Panel -->
+          <div id="panel-train" class="hidden bg-[#141414] border border-[#262626] rounded-2xl p-5 space-y-4">
             <div class="flex items-center justify-between">
-              <h3 class="text-sm font-bold text-white">Practice Mode</h3>
-              <span id="train-score" class="text-xs font-bold text-[#f5a623]">0 / 0</span>
+              <h3 class="text-sm font-bold">Practice Mode</h3>
+              <button id="btn-stop-train" class="hidden px-3 py-1 rounded-lg bg-[#222] hover:bg-[#333] text-xs">Stop</button>
             </div>
-            <p id="train-status" class="text-xs text-neutral-300">Click "Start Training" to test your memory on the moves in this repertoire.</p>
-            <div class="flex flex-wrap gap-2">
-              <button id="btn-start-train" class="px-4 py-2 rounded-xl bg-[#f5a623] hover:bg-[#e59819] text-black font-bold text-xs transition">Start Training</button>
-              <button id="btn-train-hint" class="hidden px-4 py-2 rounded-xl bg-[#222] hover:bg-[#2c2c2c] border border-[#333] text-neutral-200 font-semibold text-xs transition">Hint</button>
-              <button id="btn-stop-train" class="hidden px-4 py-2 rounded-xl bg-[#222] hover:bg-red-900/40 border border-[#333] text-red-400 font-semibold text-xs transition">Stop</button>
+            <div class="grid grid-cols-3 gap-2">
+              <button id="btn-train-all" class="px-3 py-2.5 rounded-xl bg-[#f5a623] hover:bg-[#ffb73b] text-[#0d0d0d] text-xs font-semibold">All Lines</button>
+              <button id="btn-train-mistakes" class="px-3 py-2.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 text-red-300 text-xs font-semibold">Mistakes (<span id="count-mistakes">0</span>)</button>
+              <button id="btn-train-new" class="px-3 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">New (<span id="count-new">0</span>)</button>
+            </div>
+            <div id="train-status" class="p-3 rounded-xl bg-[#0d0d0d] border border-[#262626] text-xs text-neutral-300">
+              Choose a mode above to start practicing. Opponent moves play automatically!
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-train-hint" class="px-4 py-2 rounded-xl bg-[#1f1f1f] hover:bg-[#2a2a2a] border border-[#333] text-xs font-medium">Hint</button>
             </div>
           </div>
 
-          <!-- PANEL: STATS -->
-          <div id="panel-stats" class="hidden bg-[#161616] border border-[#262626] rounded-2xl p-4 space-y-3">
-            <h3 class="text-sm font-bold text-white">Repertoire Details</h3>
-            <div class="grid grid-cols-2 gap-2.5 text-xs">
-              <div class="bg-[#111] border border-[#262626] rounded-xl p-3">
-                <div class="text-neutral-400 text-[10px] uppercase font-bold">Total Moves</div>
-                <div id="stat-rep-moves" class="text-lg font-extrabold text-white mt-0.5">0</div>
+          <!-- Stats Panel -->
+          <div id="panel-stats" class="hidden bg-[#141414] border border-[#262626] rounded-2xl p-5 space-y-4">
+            <h3 class="text-sm font-bold">Repertoire Stats</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div class="p-3 rounded-xl bg-[#0d0d0d] border border-[#262626]">
+                <div class="text-[11px] text-neutral-400">Total Moves</div>
+                <div id="stat-rep-moves" class="text-xl font-bold mt-1">0</div>
               </div>
-              <div class="bg-[#111] border border-[#262626] rounded-xl p-3">
-                <div class="text-neutral-400 text-[10px] uppercase font-bold">Last Trained</div>
-                <div id="stat-rep-trained" class="text-sm font-bold text-white mt-1">Never</div>
+              <div class="p-3 rounded-xl bg-[#0d0d0d] border border-[#262626]">
+                <div class="text-[11px] text-neutral-400">Total Lines</div>
+                <div id="stat-rep-lines" class="text-xl font-bold mt-1">0</div>
+              </div>
+              <div class="p-3 rounded-xl bg-[#0d0d0d] border border-[#262626]">
+                <div class="text-[11px] text-neutral-400">Mistakes</div>
+                <div id="stat-rep-mistakes" class="text-xl font-bold mt-1 text-red-400">0</div>
+              </div>
+              <div class="p-3 rounded-xl bg-[#0d0d0d] border border-[#262626]">
+                <div class="text-[11px] text-neutral-400">Correct</div>
+                <div id="stat-rep-correct" class="text-xl font-bold mt-1 text-emerald-400">0</div>
+              </div>
+              <div class="p-3 rounded-xl bg-[#0d0d0d] border border-[#262626]">
+                <div class="text-[11px] text-neutral-400">Wrong</div>
+                <div id="stat-rep-wrong" class="text-xl font-bold mt-1 text-orange-400">0</div>
+              </div>
+              <div class="p-3 rounded-xl bg-[#0d0d0d] border border-[#262626]">
+                <div class="text-[11px] text-neutral-400">Accuracy</div>
+                <div id="stat-rep-acc" class="text-xl font-bold mt-1 text-[#f5a623]">0%</div>
               </div>
             </div>
-            <button id="btn-delete-rep" class="w-full py-2 rounded-xl bg-red-950/50 hover:bg-red-900/60 border border-red-800/50 text-red-300 font-bold text-xs transition">Delete Repertoire</button>
+            <div class="p-3 rounded-xl bg-[#0d0d0d] border border-[#262626]">
+              <div class="text-[11px] text-neutral-400 mb-2">Activity Heatmap (Last 28 Days)</div>
+              <div id="rep-heatmap" class="grid grid-cols-7 gap-1.5"></div>
+            </div>
+            <button id="btn-delete-rep" class="px-4 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 text-xs font-semibold">Delete Repertoire</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- VIEW: STATISTICS -->
+    <!-- VIEW 3: Global Statistics -->
     <section id="view-stats" class="hidden space-y-4">
-      <div>
-        <h1 class="text-lg sm:text-xl font-extrabold text-white">Statistics</h1>
-        <p class="text-xs text-neutral-400">Overview of your synced games and repertoires.</p>
-      </div>
+      <h2 class="text-lg font-bold">Overall Statistics</h2>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="bg-[#161616] border border-[#262626] rounded-2xl p-4">
-          <div class="text-[10px] font-bold uppercase text-neutral-400">Repertoires</div>
-          <div id="global-stat-reps" class="text-2xl font-extrabold text-white mt-1">0</div>
+        <div class="p-4 rounded-2xl bg-[#141414] border border-[#262626]">
+          <div class="text-xs text-neutral-400">Repertoires</div>
+          <div id="gstat-reps" class="text-2xl font-bold mt-1">0</div>
         </div>
-        <div class="bg-[#161616] border border-[#262626] rounded-2xl p-4">
-          <div class="text-[10px] font-bold uppercase text-neutral-400">Total Saved Moves</div>
-          <div id="global-stat-moves" class="text-2xl font-extrabold text-white mt-1">0</div>
+        <div class="p-4 rounded-2xl bg-[#141414] border border-[#262626]">
+          <div class="text-xs text-neutral-400">Total Moves</div>
+          <div id="gstat-moves" class="text-2xl font-bold mt-1">0</div>
         </div>
-        <div class="bg-[#161616] border border-[#262626] rounded-2xl p-4">
-          <div class="text-[10px] font-bold uppercase text-neutral-400">Synced Games</div>
-          <div id="global-stat-games" class="text-2xl font-extrabold text-[#f5a623] mt-1">0</div>
+        <div class="p-4 rounded-2xl bg-[#141414] border border-[#262626]">
+          <div class="text-xs text-neutral-400">Synced Games</div>
+          <div id="gstat-games" class="text-2xl font-bold mt-1 text-[#f5a623]">0</div>
         </div>
-        <div class="bg-[#161616] border border-[#262626] rounded-2xl p-4">
-          <div class="text-[10px] font-bold uppercase text-neutral-400">Transposition Index</div>
-          <div id="global-stat-index" class="text-sm font-bold text-emerald-400 mt-2">Ready</div>
+        <div class="p-4 rounded-2xl bg-[#141414] border border-[#262626]">
+          <div class="text-xs text-neutral-400">Transposition Index</div>
+          <div id="gstat-index" class="text-sm font-bold mt-2 text-emerald-400">Ready</div>
         </div>
+        <div class="p-4 rounded-2xl bg-[#141414] border border-[#262626]">
+          <div class="text-xs text-neutral-400">Correct Moves</div>
+          <div id="gstat-correct" class="text-2xl font-bold mt-1 text-emerald-400">0</div>
+        </div>
+        <div class="p-4 rounded-2xl bg-[#141414] border border-[#262626]">
+          <div class="text-xs text-neutral-400">Wrong Moves</div>
+          <div id="gstat-wrong" class="text-2xl font-bold mt-1 text-red-400">0</div>
+        </div>
+        <div class="p-4 rounded-2xl bg-[#141414] border border-[#262626]">
+          <div class="text-xs text-neutral-400">Overall Accuracy</div>
+          <div id="gstat-acc" class="text-2xl font-bold mt-1 text-[#f5a623]">0%</div>
+        </div>
+      </div>
+      <div class="p-4 rounded-2xl bg-[#141414] border border-[#262626]">
+        <div class="text-xs text-neutral-400 mb-3">Overall Activity Heatmap (Last 28 Days — Added & Reviewed Moves)</div>
+        <div id="global-heatmap" class="grid grid-cols-7 gap-2 max-w-md"></div>
       </div>
     </section>
-
   </main>
 
-  <!-- ==================== BOTTOM NAVIGATION BAR ==================== -->
-  <nav class="fixed bottom-0 left-0 right-0 z-40 bg-[#0d0d0d]/95 backdrop-blur border-t border-[#222]">
-    <div class="max-w-md mx-auto grid grid-cols-3 h-14">
-      <button data-nav="home" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-[#f5a623]">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-        </svg>
-        <span class="text-[10px] font-semibold">My repertoires</span>
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-[#0d0d0d]/95 backdrop-blur border-t border-[#222] px-4 py-2">
+    <div class="max-w-md mx-auto flex items-center justify-around">
+      <button data-nav="dashboard" class="bnav flex flex-col items-center gap-0.5 text-[#f5a623] text-[11px] font-medium px-3 py-1">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        <span>My repertoires</span>
       </button>
-      <button data-nav="stats" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-neutral-400 hover:text-white">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="20" x2="18" y2="10"></line>
-          <line x1="12" y1="20" x2="12" y2="4"></line>
-          <line x1="6" y1="20" x2="6" y2="14"></line>
-        </svg>
-        <span class="text-[10px] font-semibold">Statistics</span>
+      <button data-nav="stats" class="bnav flex flex-col items-center gap-0.5 text-neutral-400 hover:text-white text-[11px] font-medium px-3 py-1">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+        <span>Statistics</span>
       </button>
-      <button id="btn-open-account" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-neutral-400 hover:text-white">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-          <circle cx="12" cy="7" r="4"></circle>
-        </svg>
-        <span class="text-[10px] font-semibold">Account</span>
+      <button id="btn-nav-account" class="flex flex-col items-center gap-0.5 text-neutral-400 hover:text-white text-[11px] font-medium px-3 py-1">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/></svg>
+        <span>Account</span>
       </button>
     </div>
   </nav>
 
-  <!-- ==================== MODAL: CREATE REPERTOIRE ==================== -->
-  <div id="modal-create" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
-    <div class="bg-[#1b1b1b] border border-[#2f2f2f] rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4">
+  <!-- Modal: Create Repertoire -->
+  <div id="modal-create" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#161616] border border-[#2c2c2c] rounded-2xl p-5 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-white">Create Repertoire</h3>
-        <button data-close="modal-create" class="text-neutral-400 hover:text-white text-xl leading-none">&times;</button>
+        <h3 class="text-base font-bold">Create Repertoire</h3>
+        <button id="close-create" class="text-neutral-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
-      <div class="space-y-3">
-        <div>
-          <label class="block text-xs font-semibold text-neutral-300 mb-1">Repertoire Name</label>
-          <input id="new-rep-name" type="text" placeholder="e.g. Sicilian Najdorf" class="w-full bg-[#111] border border-[#333] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#f5a623]" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-neutral-300 mb-1.5">Play As</label>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" data-pick-color="w" class="pick-color-btn py-2.5 rounded-lg border-2 border-[#f5a623] bg-white text-black font-bold text-xs">♔ White</button>
-            <button type="button" data-pick-color="b" class="pick-color-btn py-2.5 rounded-lg border-2 border-[#333] bg-[#111] text-white font-bold text-xs">♚ Black</button>
-          </div>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-neutral-300 mb-1.5">Starting Position</label>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" data-pick-start="standard" class="pick-start-btn py-2 rounded-lg border-2 border-[#f5a623] bg-[#242424] text-white font-bold text-[11px]">Standard position</button>
-            <button type="button" data-pick-start="custom" class="pick-start-btn py-2 rounded-lg border-2 border-[#333] bg-[#111] text-neutral-300 font-bold text-[11px]">Your own position</button>
-          </div>
-        </div>
-        <button id="btn-confirm-create" class="w-full bg-[#f5a623] hover:bg-[#e59819] text-black font-bold py-2.5 rounded-lg text-sm transition">Create Repertoire</button>
+      <div>
+        <label class="block text-xs text-neutral-400 mb-1">Repertoire Name</label>
+        <input id="new-rep-name" type="text" placeholder="e.g., Sicilian Kan" class="w-full rounded-xl bg-[#0d0d0d] border border-[#333] px-3 py-2 text-sm focus:outline-none focus:border-[#f5a623]" />
       </div>
+      <div>
+        <label class="block text-xs text-neutral-400 mb-1.5">Play as</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-pick-color="w" class="pick-color-btn py-2.5 rounded-xl border-2 border-[#f5a623] bg-[#242424] text-white text-sm font-semibold">♔ White</button>
+          <button type="button" data-pick-color="b" class="pick-color-btn py-2.5 rounded-xl border-2 border-[#333] bg-[#111] text-neutral-300 text-sm font-semibold">♚ Black</button>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs text-neutral-400 mb-1.5">Starting Position</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-pick-start="standard" class="pick-start-btn py-2.5 rounded-xl border-2 border-[#f5a623] bg-[#242424] text-white text-xs font-semibold">Standard position</button>
+          <button type="button" data-pick-start="custom" class="pick-start-btn py-2.5 rounded-xl border-2 border-[#333] bg-[#111] text-neutral-300 text-xs font-semibold">Your own position</button>
+        </div>
+      </div>
+      <button id="btn-confirm-create" class="w-full py-2.5 rounded-xl bg-[#f5a623] hover:bg-[#ffb73b] text-[#0d0d0d] text-sm font-bold">Create</button>
     </div>
   </div>
 
-  <!-- ==================== MODAL: BOARD EDITOR (YOUR OWN POSITION) ==================== -->
-  <div id="modal-board-editor" class="hidden fixed inset-0 bg-black/85 z-[60] flex items-center justify-center p-3 overflow-y-auto">
-    <div class="bg-[#1b1b1b] border border-[#2f2f2f] rounded-2xl w-full max-w-md p-4 shadow-2xl space-y-3 my-auto">
+  <!-- Modal: Board Editor (Your Own Position) -->
+  <div id="modal-editor" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+    <div class="w-full max-w-lg bg-[#161616] border border-[#2c2c2c] rounded-2xl p-4 space-y-3 shadow-2xl my-auto">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm sm:text-base font-bold text-white">Your Own Position</h3>
-        <button data-close="modal-board-editor" class="text-neutral-400 hover:text-white text-xl leading-none">&times;</button>
+        <h3 class="text-sm font-bold">Your own position</h3>
+        <button id="close-editor" class="text-neutral-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
-
-      <!-- Top Piece Bar -->
-      <div id="editor-palette-top" class="grid grid-cols-8 gap-1 bg-[#111] border border-[#2a2a2a] rounded-xl p-1"></div>
-
-      <!-- Editor Board -->
-      <div id="editor-board" class="board-grid w-full rounded-xl overflow-hidden border-2 border-[#2a2a2a] bg-[#b58863]"></div>
-
-      <!-- Bottom Piece Bar -->
-      <div id="editor-palette-bottom" class="grid grid-cols-8 gap-1 bg-[#111] border border-[#2a2a2a] rounded-xl p-1"></div>
-
-      <!-- Paste FEN & Paste PGN -->
-      <div class="space-y-2 pt-1">
-        <div>
-          <label class="block text-[10px] font-bold text-neutral-400 uppercase tracking-wider mb-1">Paste FEN</label>
-          <input id="editor-fen-input" type="text" placeholder="Paste FEN here..." class="w-full bg-[#111] border border-[#333] rounded-lg px-2.5 py-2 text-[11px] text-white font-mono placeholder-neutral-500 focus:outline-none focus:border-[#f5a623]" />
-        </div>
-        <div>
-          <label class="block text-[10px] font-bold text-neutral-400 uppercase tracking-wider mb-1">Paste PGN</label>
-          <textarea id="editor-pgn-input" rows="2" placeholder="Paste PGN here..." class="w-full bg-[#111] border border-[#333] rounded-lg px-2.5 py-1.5 text-[11px] text-white font-mono placeholder-neutral-500 focus:outline-none focus:border-[#f5a623] resize-none"></textarea>
-        </div>
+      <div id="editor-palette-top" class="flex items-center justify-center gap-1.5 flex-wrap bg-[#111] p-1.5 rounded-xl border border-[#262626]"></div>
+      <div id="editor-board" class="board-grid w-full max-w-[380px] mx-auto rounded-xl overflow-hidden border border-[#333]"></div>
+      <div id="editor-palette-bottom" class="flex items-center justify-center gap-1.5 flex-wrap bg-[#111] p-1.5 rounded-xl border border-[#262626]"></div>
+      <div class="grid grid-cols-1 gap-2">
+        <input id="editor-fen-input" type="text" placeholder="Paste FEN here..." class="w-full rounded-xl bg-[#0d0d0d] border border-[#333] px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#f5a623]" />
+        <input id="editor-pgn-input" type="text" placeholder="Paste PGN here..." class="w-full rounded-xl bg-[#0d0d0d] border border-[#333] px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#f5a623]" />
       </div>
-
-      <!-- Continue from here -->
-      <button id="btn-editor-continue" class="w-full bg-[#f5a623] hover:bg-[#e59819] text-black font-bold py-2.5 rounded-lg text-sm transition">
-        Continue from here
-      </button>
+      <button id="btn-editor-continue" class="w-full py-2.5 rounded-xl bg-[#f5a623] hover:bg-[#ffb73b] text-[#0d0d0d] text-sm font-bold">Continue from here</button>
     </div>
   </div>
 
-  <!-- ==================== MODAL: ACCOUNT (GOOGLE SYNC + LICHESS + CHESS.COM) ==================== -->
-  <div id="modal-account" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-[#1b1b1b] border border-[#2f2f2f] rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4 my-auto">
+  <!-- Modal: Account & Sync -->
+  <div id="modal-account" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#161616] border border-[#2c2c2c] rounded-2xl p-5 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-white">Account & Sync</h3>
-        <button data-close="modal-account" class="text-neutral-400 hover:text-white text-xl leading-none">&times;</button>
+        <h3 class="text-base font-bold">Account & Sync</h3>
+        <button id="close-account" class="text-neutral-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
-
-      <!-- Google Auth Section -->
-      <div class="bg-[#111] border border-[#262626] rounded-xl p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-white">Cloud Sync (Google)</div>
-            <div id="auth-user-email" class="text-[11px] text-neutral-400 truncate">Not signed in</div>
-          </div>
-          <button id="btn-google-signin" class="px-3 py-1.5 rounded-lg bg-white text-black font-bold text-xs shrink-0 hover:bg-neutral-200 transition">Sign in with Google</button>
-          <button id="btn-google-signout" class="hidden px-3 py-1.5 rounded-lg bg-[#222] text-red-400 border border-[#333] font-bold text-xs shrink-0 hover:bg-red-950/50 transition">Sign out</button>
-        </div>
-      </div>
-
-      <!-- Lichess & Chess.com Usernames -->
-      <div class="space-y-3">
+      <div class="flex items-center justify-between p-3 rounded-xl bg-[#0d0d0d] border border-[#262626]">
         <div>
-          <label class="block text-xs font-semibold text-neutral-300 mb-1">Lichess Username</label>
-          <input id="input-lichess-user" type="text" placeholder="Your Lichess username" class="w-full bg-[#111] border border-[#333] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#f5a623]" />
+          <div class="text-xs font-semibold">Cloud Sync (Google)</div>
+          <div id="auth-user-label" class="text-[11px] text-neutral-400">Not signed in</div>
         </div>
-        <div>
-          <label class="block text-xs font-semibold text-neutral-300 mb-1">Chess.com Username</label>
-          <input id="input-chesscom-user" type="text" placeholder="Your Chess.com username" class="w-full bg-[#111] border border-[#333] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#f5a623]" />
-        </div>
-        <button id="btn-save-sync" class="w-full bg-[#f5a623] hover:bg-[#e59819] text-black font-bold py-2.5 rounded-lg text-xs transition">Save & Sync All Games (Unlimited)</button>
-        <div id="sync-progress-text" class="text-[11px] text-neutral-400 text-center min-h-[16px]"></div>
+        <button id="btn-google-auth" class="px-3 py-1.5 rounded-lg bg-white text-black text-xs font-semibold">Sign in with Google</button>
       </div>
+      <div>
+        <label class="block text-xs text-neutral-400 mb-1">Lichess Username</label>
+        <input id="input-lichess" type="text" placeholder="Your Lichess username" class="w-full rounded-xl bg-[#0d0d0d] border border-[#333] px-3 py-2 text-sm focus:outline-none focus:border-[#f5a623]" />
+      </div>
+      <div>
+        <label class="block text-xs text-neutral-400 mb-1">Chess.com Username</label>
+        <input id="input-chesscom" type="text" placeholder="Your Chess.com username" class="w-full rounded-xl bg-[#0d0d0d] border border-[#333] px-3 py-2 text-sm focus:outline-none focus:border-[#f5a623]" />
+      </div>
+      <button id="btn-sync-games" class="w-full py-2.5 rounded-xl bg-[#f5a623] hover:bg-[#ffb73b] text-[#0d0d0d] text-sm font-bold">Save & Sync All Games (Unlimited)</button>
+      <div id="sync-progress" class="text-xs text-neutral-400 text-center"></div>
     </div>
   </div>
 
-  <!-- ==================== FIREBASE & APP SCRIPT ==================== -->
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAffWbzceQeB_vdwyYh4oo93fumn5pzSXU",
+      authDomain: "chessprep-7c0e4.firebaseapp.com",
+      projectId: "chessprep-7c0e4",
+      storageBucket: "chessprep-7c0e4.firebasestorage.app",
+      messagingSenderId: "220655423189",
+      appId: "1:220655423189:web:ce9fca71961ddddfbd5c5c",
+      measurementId: "G-ELXC5H1YDJ"
+    };
+
+    let fbAuth = null, fbDb = null, currentUser = null;
+    try {
+      const app = initializeApp(firebaseConfig);
+      fbAuth = getAuth(app);
+      fbDb = getFirestore(app);
+      onAuthStateChanged(fbAuth, async (user) => {
+        currentUser = user;
+        const lbl = document.getElementById('auth-user-label');
+        const btn = document.getElementById('btn-google-auth');
+        const dot = document.getElementById('sync-dot');
+        const slbl = document.getElementById('sync-label');
+        if (user) {
+          lbl.textContent = user.email || user.displayName;
+          btn.textContent = 'Sign out';
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          slbl.textContent = 'Synced';
+          await pullFromCloud();
+        } else {
+          lbl.textContent = 'Not signed in';
+          btn.textContent = 'Sign in with Google';
+          dot.className = 'w-2 h-2 rounded-full bg-neutral-500';
+          slbl.textContent = 'Account';
+        }
+      });
+    } catch (e) { console.warn('Firebase init error:', e); }
 
     const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-    const PIECE_CDN = 'https://lichess1.org/assets/piece/cburnett/';
+    const PIECE_IMG = (p) => {
+      const color = p === p.toUpperCase() ? 'w' : 'b';
+      const type = p.toUpperCase();
+      return `https://lichess1.org/assets/piece/cburnett/${color}${type}.svg`;
+    };
 
-    // --- Sound Engine (Web Audio API, no external URLs) ---
+    let state = { repertoires: [], activeRepId: null, path: [], flipped: false, lichessUser: '', chesscomUser: '' };
+    let syncedGames = [];
+    let fenIndex = null;
+    let chess = new Chess();
+    let bookOpen = false;
+    let selectedSq = null;
+    let newRepColor = 'w';
+    let newRepStartMode = 'standard';
+    let editorBoardMap = {};
+    let editorTool = 'hand';
+
+    // Training state
+    let trainActive = false, trainMode = 'all', trainQueue = [], trainTargetMoves = [], trainIndex = 0, trainTotalLines = 0, trainCompletedLines = 0;
+
+    // Sound effects (Web Audio API)
     let audioCtx = null;
     function playSound(type = 'move') {
       try {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        const now = audioCtx.currentTime;
-        if (type === 'capture') {
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(220, now);
-          osc.frequency.exponentialRampToValueAtTime(85, now + 0.09);
-          gain.gain.setValueAtTime(0.28, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-          osc.start(now);
-          osc.stop(now + 0.1);
-        } else {
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(340, now);
-          osc.frequency.exponentialRampToValueAtTime(160, now + 0.06);
-          gain.gain.setValueAtTime(0.18, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
-          osc.start(now);
-          osc.stop(now + 0.07);
-        }
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.frequency.value = type === 'capture' ? 220 : type === 'wrong' ? 140 : 420;
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.09);
       } catch (e) {}
-    }
-
-    // --- IndexedDB for Unlimited Synced Games + Persistent Transposition Index ---
-    const IDB_NAME = 'ChessPrepDB';
-    const IDB_VER = 2;
-    let idb = null;
-    function openIDB() {
-      return new Promise((resolve, reject) => {
-        const req = indexedDB.open(IDB_NAME, IDB_VER);
-        req.onupgradeneeded = (e) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains('store')) {
-            db.createObjectStore('store');
-          }
-        };
-        req.onsuccess = (e) => { idb = e.target.result; resolve(idb); };
-        req.onerror = (e) => reject(e.target.error);
-      });
-    }
-    async function idbSet(key, val) {
-      if (!idb) await openIDB();
-      return new Promise((resolve, reject) => {
-        const tx = idb.transaction('store', 'readwrite');
-        tx.objectStore('store').put(val, key);
-        tx.oncomplete = () => resolve();
-        tx.onerror = (e) => reject(e.target.error);
-      });
-    }
-    async function idbGet(key) {
-      if (!idb) await openIDB();
-      return new Promise((resolve, reject) => {
-        const tx = idb.transaction('store', 'readonly');
-        const req = tx.objectStore('store').get(key);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = (e) => reject(e.target.error);
-      });
-    }
-
-    // --- State ---
-    let state = {
-      repertoires: [],
-      activeRepId: null,
-      path: [],
-      lichessUser: '',
-      chesscomUser: '',
-      orientation: 'w',
-      selectedSquare: null,
-      bookOpen: false
-    };
-    let syncedGames = []; // Array of { s: 'lichess'|'chesscom', sp: 'bullet'|'blitz'|'rapid'|'classical', r: 'w'|'b'|'d', m: 'e4 e5 ...' }
-    let fenIndex = null;  // Object mapping shortFen -> { [nextSan]: [wWins, draws, bWins] }
-    let isIndexing = false;
-
-    const chess = new Chess();
-    let newRepColor = 'w';
-    let newRepStartMode = 'standard';
-    let editorTool = 'hand';
-    let editorDragFrom = null;
-    const editorChess = new Chess();
-    let pendingCustomRepName = '';
-    let toastTimer = null;
-
-    // Training state
-    let trainActive = false;
-    let trainTargetMoves = [];
-    let trainIndex = 0;
-    let trainCorrect = 0;
-    let trainTotal = 0;
-
-    // --- Firebase Setup ---
-    let auth = null, db = null, currentUser = null;
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'chessprep-default';
-    try {
-      if (typeof __firebase_config !== 'undefined') {
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-      }
-    } catch (e) {
-      console.warn('Firebase init skipped:', e);
     }
 
     function showToast(msg) {
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.classList.remove('hidden');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 2400);
     }
 
-    function createEmptyNode(fen = START_FEN) {
-      return { fen, note: '', children: {} };
+    // IndexedDB (Preserves existing DB name and keys!)
+    const DB_NAME = 'ChessPrepDB', STORE_NAME = 'kv';
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function idbGet(key) {
+      const db = await openDB();
+      return new Promise((res) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(key);
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => res(null);
+      });
+    }
+    async function idbSet(key, val) {
+      const db = await openDB();
+      return new Promise((res) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(val, key);
+        tx.oncomplete = () => res(true);
+      });
     }
 
-    function getActiveRep() {
-      return state.repertoires.find(r => r.id === state.activeRepId) || null;
+    async function saveState() {
+      await idbSet('appState', state);
+      if (currentUser && fbDb) {
+        try {
+          await setDoc(doc(fbDb, 'users', currentUser.uid), { state, updatedAt: Date.now() }, { merge: true });
+        } catch (e) {}
+      }
+    }
+    async function pullFromCloud() {
+      if (!currentUser || !fbDb) return;
+      try {
+        const snap = await getDoc(doc(fbDb, 'users', currentUser.uid));
+        if (snap.exists() && snap.data().state) {
+          state = Object.assign(state, snap.data().state);
+          await idbSet('appState', state);
+          renderDashboard();
+          if (state.activeRepId) renderWorkspace();
+        }
+      } catch (e) {}
     }
 
+    function getActiveRep() { return state.repertoires.find(r => r.id === state.activeRepId) || null; }
     function getCurrentNode() {
       const rep = getActiveRep();
       if (!rep) return null;
@@ -533,467 +499,225 @@
       }
       return node;
     }
-
-    function countMoves(node) {
-      if (!node || !node.children) return 0;
-      let total = 0;
-      for (const k of Object.keys(node.children)) {
-        total += 1 + countMoves(node.children[k]);
-      }
-      return total;
-    }
-
     function syncChessToPath() {
       const rep = getActiveRep();
       if (rep && rep.root && rep.root.fen && rep.root.fen !== START_FEN) {
-        const ok = chess.load(rep.root.fen);
-        if (!ok) chess.reset();
-      } else {
-        chess.reset();
-      }
-      if (!rep) return;
-      for (const san of state.path) {
-        chess.move(san);
-      }
+        if (!chess.load(rep.root.fen)) chess.reset();
+      } else { chess.reset(); }
+      for (const san of state.path) chess.move(san);
     }
 
-    // --- Persistence ---
-    async function saveState() {
-      const payload = {
-        repertoires: state.repertoires,
-        lichessUser: state.lichessUser,
-        chesscomUser: state.chesscomUser
-      };
-      try {
-        await idbSet('appState', payload);
-      } catch (e) {}
-      if (currentUser && db) {
-        try {
-          setSyncStatus('syncing');
-          const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'data', 'repertoires');
-          await setDoc(ref, { payload: JSON.stringify(payload), updatedAt: Date.now() });
-          setSyncStatus('synced');
-        } catch (e) {
-          console.error('Cloud save error:', e);
-          setSyncStatus('error');
-        }
+    function shortFen(f) { return f.split(' ').slice(0, 3).join(' '); }
+    function countNodes(node) {
+      let c = 0;
+      for (const k of Object.keys(node.children || {})) c += 1 + countNodes(node.children[k]);
+      return c;
+    }
+
+    function todayKey() {
+      return new Date().toISOString().slice(0, 10);
+    }
+    function recordActivity(type = 'review') {
+      const k = todayKey();
+      state.activity = state.activity || {};
+      state.activity[k] = (state.activity[k] || 0) + 1;
+      const rep = getActiveRep();
+      if (rep) {
+        rep.activity = rep.activity || {};
+        rep.activity[k] = (rep.activity[k] || 0) + 1;
       }
     }
-
-    async function loadState() {
-      try {
-        const saved = await idbGet('appState');
-        if (saved) {
-          state.repertoires = saved.repertoires || [];
-          state.lichessUser = saved.lichessUser || '';
-          state.chesscomUser = saved.chesscomUser || '';
-        }
-        const games = await idbGet('syncedGames');
-        if (Array.isArray(games)) syncedGames = games;
-        const cachedIndex = await idbGet('fenIndex');
-        if (cachedIndex) fenIndex = cachedIndex;
-      } catch (e) {}
+    function nagColor(nag) {
+      if (nag === '!!') return 'bg-cyan-500 text-black';
+      if (nag === '!') return 'bg-emerald-500 text-black';
+      if (nag === '!?') return 'bg-sky-500 text-black';
+      if (nag === '?!') return 'bg-amber-400 text-black';
+      if (nag === '?') return 'bg-orange-500 text-white';
+      if (nag === '??') return 'bg-red-500 text-white';
+      return '';
     }
-
-    function setSyncStatus(status) {
-      const dot = document.getElementById('sync-dot');
-      const txt = document.getElementById('sync-text');
-      if (status === 'synced') {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        txt.textContent = 'Synced';
-      } else if (status === 'syncing') {
-        dot.className = 'w-2 h-2 rounded-full bg-[#f5a623] animate-pulse';
-        txt.textContent = 'Syncing...';
-      } else if (status === 'error') {
-        dot.className = 'w-2 h-2 rounded-full bg-red-500';
-        txt.textContent = 'Sync error';
-      } else {
-        dot.className = 'w-2 h-2 rounded-full bg-neutral-500';
-        txt.textContent = 'Not signed in';
+    function renderHeatmapHtml(activityMap) {
+      const map = activityMap || {};
+      const cells = [];
+      for (let i = 27; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const k = d.toISOString().slice(0, 10);
+        const n = map[k] || 0;
+        const bg = n === 0 ? 'bg-[#1f1f1f]' : n < 5 ? 'bg-amber-900' : n < 15 ? 'bg-amber-600' : 'bg-[#f5a623]';
+        cells.push(`<div title="${k}: ${n} moves" class="h-6 rounded ${bg} border border-[#2a2a2a]"></div>`);
       }
+      return cells.join('');
     }
-
-    // --- Mini Board HTML ---
     function renderMiniBoardHtml(color, startFen) {
       const files = color === 'w' ? ['a','b','c','d','e','f','g','h'] : ['h','g','f','e','d','c','b','a'];
       const ranks = color === 'w' ? [8,7,6,5,4,3,2,1] : [1,2,3,4,5,6,7,8];
       const temp = new Chess();
       if (startFen && startFen !== START_FEN) temp.load(startFen);
-      let html = '<div class="grid grid-cols-8 w-full aspect-square rounded-lg overflow-hidden border border-[#2a2a2a]">';
-      for (let r = 0; r < 8; r++) {
-        for (let f = 0; f < 8; f++) {
-          const sq = files[f] + ranks[r];
-          const isLight = (r + f) % 2 === 0;
+      let h = '';
+      for (const r of ranks) {
+        for (const f of files) {
+          const sq = f + r;
+          const isLight = (files.indexOf(f) + r) % 2 === 1;
           const p = temp.get(sq);
-          html += `<div style="background:${isLight ? '#f0d9b5' : '#b58863'}" class="flex items-center justify-center">`;
-          if (p) html += `<img src="${PIECE_CDN}${p.color}${p.type.toUpperCase()}.svg" class="w-[88%] h-[88%]" alt="" />`;
-          html += '</div>';
+          const pc = p ? (p.color === 'w' ? p.type.toUpperCase() : p.type.toLowerCase()) : null;
+          h += `<div class="${isLight ? 'sq-light' : 'sq-dark'} flex items-center justify-center">${pc ? `<img src="${PIECE_IMG(pc)}" class="w-[85%] h-[85%]" />` : ''}</div>`;
         }
       }
-      return html + '</div>';
+      return h;
     }
 
-    // --- Render Home ---
-    function renderHomeDashboard() {
+    function renderDashboard() {
       const grid = document.getElementById('repertoires-grid');
-      const empty = document.getElementById('home-empty');
-      document.getElementById('home-games-count').textContent = syncedGames.length ? `${syncedGames.length.toLocaleString()} games synced` : '';
-
+      const empty = document.getElementById('empty-state');
+      document.getElementById('rep-count').textContent = `${state.repertoires.length} repertoire${state.repertoires.length === 1 ? '' : 's'}`;
       if (!state.repertoires.length) {
         grid.innerHTML = '';
         empty.classList.remove('hidden');
         return;
       }
       empty.classList.add('hidden');
-      grid.innerHTML = state.repertoires.map(rep => {
-        const mc = countMoves(rep.root);
-        return `
-          <div data-open-rep="${rep.id}" class="cursor-pointer bg-[#161616] hover:bg-[#1c1c1c] border border-[#262626] hover:border-[#f5a623]/60 rounded-2xl p-3 flex gap-3 transition group">
-            <div class="w-24 shrink-0">${renderMiniBoardHtml(rep.color, rep.root && rep.root.fen)}</div>
-            <div class="flex-1 min-w-0 flex flex-col justify-between py-0.5">
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <h3 class="text-sm font-bold text-white truncate">${rep.name}</h3>
-                </div>
-                <span class="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${rep.color === 'w' ? 'bg-white text-black' : 'bg-[#2a2a2a] text-white'}">${rep.color === 'w' ? 'White' : 'Black'}</span>
-              </div>
-              <div class="text-[11px] text-neutral-400">${mc} moves</div>
+      grid.innerHTML = state.repertoires.map(rep => `
+        <div data-open-rep="${rep.id}" class="cursor-pointer bg-[#141414] hover:bg-[#1b1b1b] border border-[#262626] hover:border-[#f5a623]/50 rounded-2xl p-4 transition flex gap-3 items-center">
+          <div class="board-grid w-20 rounded-lg overflow-hidden shrink-0 border border-[#333]">${renderMiniBoardHtml(rep.color, rep.root && rep.root.fen)}</div>
+          <div class="min-w-0 flex-1">
+            <h3 class="text-sm font-bold truncate">${rep.name}</h3>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="text-[10px] px-2 py-0.5 rounded bg-[#222] text-neutral-300 font-semibold">${rep.color === 'w' ? 'White' : 'Black'}</span>
+              <span class="text-[11px] text-neutral-400">${countNodes(rep.root)} moves</span>
             </div>
           </div>
-        `;
-      }).join('');
-
-      grid.querySelectorAll('[data-open-rep]').forEach(card => {
-        card.addEventListener('click', () => openRepertoire(card.dataset.openRep, 'build'));
+        </div>`).join('');
+      grid.querySelectorAll('[data-open-rep]').forEach(el => {
+        el.addEventListener('click', () => openRepertoire(el.dataset.openRep));
       });
     }
 
-    // --- Open Repertoire ---
-    function openRepertoire(repId, tab = 'build') {
-      const rep = state.repertoires.find(r => r.id === repId);
-      if (!rep) return;
-      state.activeRepId = rep.id;
-      state.orientation = rep.color;
+    function openRepertoire(id) {
+      state.activeRepId = id;
+      const rep = getActiveRep();
       state.path = [];
-      state.selectedSquare = null;
-      trainActive = false;
-
-      document.getElementById('ws-rep-name').textContent = rep.name;
-      const colBadge = document.getElementById('ws-rep-color');
-      colBadge.textContent = rep.color === 'w' ? 'White' : 'Black';
-      colBadge.className = `px-1.5 py-0.5 rounded text-[10px] font-bold ${rep.color === 'w' ? 'bg-white text-black' : 'bg-[#2a2a2a] text-white'}`;
-
-      switchMainView('repertoire');
-      switchWsTab(tab);
-      syncChessToPath();
+      state.flipped = rep.color === 'b';
+      stopTraining();
+      document.getElementById('view-dashboard').classList.add('hidden');
+      document.getElementById('view-stats').classList.add('hidden');
+      document.getElementById('view-workspace').classList.remove('hidden');
+      document.getElementById('ws-title').textContent = rep.name;
+      document.getElementById('ws-color-badge').textContent = rep.color === 'w' ? 'White' : 'Black';
       renderWorkspace();
     }
 
-    function switchMainView(view) {
-      document.getElementById('view-home').classList.toggle('hidden', view !== 'home');
-      document.getElementById('view-repertoire').classList.toggle('hidden', view !== 'repertoire');
-      document.getElementById('view-stats').classList.toggle('hidden', view !== 'stats');
-      document.querySelectorAll('.bottom-nav-btn[data-nav]').forEach(btn => {
-        const active = btn.dataset.nav === view;
-        btn.classList.toggle('text-[#f5a623]', active);
-        btn.classList.toggle('text-neutral-400', !active);
-      });
-      if (view === 'stats') renderGlobalStats();
-    }
-
-    function switchWsTab(tab) {
-      document.getElementById('panel-build').classList.toggle('hidden', tab !== 'build');
-      document.getElementById('panel-train').classList.toggle('hidden', tab !== 'train');
-      document.getElementById('panel-stats').classList.toggle('hidden', tab !== 'stats');
-      document.querySelectorAll('.ws-tab-btn').forEach(btn => {
-        const active = btn.dataset.wsTab === tab;
-        btn.classList.toggle('bg-[#f5a623]', active);
-        btn.classList.toggle('text-black', active);
-        btn.classList.toggle('text-neutral-400', !active);
-      });
-    }
-
-    function renderGlobalStats() {
-      document.getElementById('global-stat-reps').textContent = state.repertoires.length;
-      const totalMoves = state.repertoires.reduce((s, r) => s + countMoves(r.root), 0);
-      document.getElementById('global-stat-moves').textContent = totalMoves;
-      document.getElementById('global-stat-games').textContent = syncedGames.length.toLocaleString();
-      document.getElementById('global-stat-index').textContent = fenIndex ? 'Indexed (Cached)' : 'Not built yet';
-    }
-
-    // --- Render Board ---
     function renderMainBoard() {
+      syncChessToPath();
       const boardEl = document.getElementById('main-board');
-      const files = state.orientation === 'w' ? ['a','b','c','d','e','f','g','h'] : ['h','g','f','e','d','c','b','a'];
-      const ranks = state.orientation === 'w' ? [8,7,6,5,4,3,2,1] : [1,2,3,4,5,6,7,8];
-      const lastMove = chess.history({ verbose: true }).slice(-1)[0];
-      const legalTargets = state.selectedSquare ? chess.moves({ square: state.selectedSquare, verbose: true }).map(m => m.to) : [];
-
+      const files = state.flipped ? ['h','g','f','e','d','c','b','a'] : ['a','b','c','d','e','f','g','h'];
+      const ranks = state.flipped ? [1,2,3,4,5,6,7,8] : [8,7,6,5,4,3,2,1];
+      const history = chess.history({ verbose: true });
+      const last = history.length ? history[history.length - 1] : null;
+      const curNode = getCurrentNode();
+      const curNag = curNode && curNode.nag ? curNode.nag : '';
       let html = '';
-      for (let r = 0; r < 8; r++) {
-        for (let f = 0; f < 8; f++) {
-          const sq = files[f] + ranks[r];
-          const isLight = (r + f) % 2 === 0;
+      for (const r of ranks) {
+        for (const f of files) {
+          const sq = f + r;
+          const isLight = (files.indexOf(f) + r) % 2 === 1;
           const p = chess.get(sq);
-          const isSel = state.selectedSquare === sq;
-          const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
-          const isTarget = legalTargets.includes(sq);
-          let bg = isLight ? '#f0d9b5' : '#b58863';
-          if (isLast) bg = isLight ? '#cdd26a' : '#aaa23a';
-          if (isSel) bg = '#f5a623';
-
-          html += `<button type="button" data-sq="${sq}" style="background:${bg}" class="relative flex items-center justify-center w-full h-full p-0 border-0 focus:outline-none">`;
-          if (f === 0) html += `<span class="absolute top-0.5 left-1 text-[8px] font-bold pointer-events-none ${isLight ? 'text-[#b58863]' : 'text-[#f0d9b5]'}">${ranks[r]}</span>`;
-          if (r === 7) html += `<span class="absolute bottom-0.5 right-1 text-[8px] font-bold pointer-events-none ${isLight ? 'text-[#b58863]' : 'text-[#f0d9b5]'}">${files[f]}</span>`;
-          if (isTarget) {
-            html += p
-              ? `<span class="absolute inset-0 rounded-full border-4 border-black/25 pointer-events-none"></span>`
-              : `<span class="w-[28%] h-[28%] rounded-full bg-black/20 pointer-events-none"></span>`;
-          }
-          if (p) html += `<img src="${PIECE_CDN}${p.color}${p.type.toUpperCase()}.svg" class="w-[86%] h-[86%] piece-shadow pointer-events-none select-none" draggable="false" alt="" />`;
-          html += '</button>';
+          const pc = p ? (p.color === 'w' ? p.type.toUpperCase() : p.type.toLowerCase()) : null;
+          const cls = [
+            isLight ? 'sq-light' : 'sq-dark',
+            selectedSq === sq ? 'sq-selected' : '',
+            last && (last.from === sq || last.to === sq) ? 'sq-last' : '',
+            'relative flex items-center justify-center cursor-pointer'
+          ].join(' ');
+          const badge = (last && last.to === sq && curNag)
+            ? `<span class="absolute -top-1 -right-1 z-10 px-1 py-0.5 rounded-full text-[9px] font-bold leading-none shadow ${nagColor(curNag)}">${curNag}</span>`
+            : '';
+          html += `<div data-sq="${sq}" class="${cls}">${pc ? `<img src="${PIECE_IMG(pc)}" class="piece-img" data-piece="${pc}" />` : ''}${badge}</div>`;
         }
       }
       boardEl.innerHTML = html;
-
       document.getElementById('turn-indicator').textContent = chess.turn() === 'w' ? 'White to move' : 'Black to move';
-
-      boardEl.querySelectorAll('[data-sq]').forEach(btn => {
-        btn.addEventListener('click', () => handleSquareClick(btn.dataset.sq));
-      });
+      const rep = getActiveRep();
+      if (rep) {
+        const total = countNodes(rep.root);
+        document.getElementById('ws-subtitle').textContent = `${total} moves`;
+        document.getElementById('tree-moves-count').textContent = `${total} moves`;
+      }
     }
 
-    function handleSquareClick(sq) {
-      if (!state.selectedSquare) {
-        const p = chess.get(sq);
-        if (p && p.color === chess.turn()) {
-          state.selectedSquare = sq;
+    function attemptMainMove(from, to) {
+      if (from === to) return false;
+      syncChessToPath();
+      const rep = getActiveRep();
+      if (!rep) return false;
+      if (trainActive) {
+        if (chess.turn() !== rep.color) return false;
+        const move = chess.move({ from, to, promotion: 'q' });
+        if (!move) return false;
+        const expected = trainTargetMoves[trainIndex];
+        if (move.san === expected) {
+          playSound(move.captured ? 'capture' : 'move');
+          rep.correctCount = (rep.correctCount || 0) + 1;
+          recordActivity('review');
+          state.path.push(move.san);
+          trainIndex++;
           renderMainBoard();
+          if (trainIndex >= trainTargetMoves.length) {
+            markLineTrained(trainTargetMoves);
+            setTimeout(() => advanceToNextTrainingLine(), 350);
+          } else {
+            playOpponentMoveIfNeeded();
+          }
+        } else {
+          playSound('wrong');
+          rep.wrongCount = (rep.wrongCount || 0) + 1;
+          recordActivity('review');
+          markLineMistake(trainTargetMoves);
+          document.getElementById('train-status').textContent = `Wrong! Expected ${expected}. Try again.`;
+          showToast(`Try ${expected}`);
         }
-        return;
+        return true;
       }
-      if (state.selectedSquare === sq) {
-        state.selectedSquare = null;
-        renderMainBoard();
-        return;
+      const move = chess.move({ from, to, promotion: 'q' });
+      if (!move) return false;
+      playSound(move.captured ? 'capture' : 'move');
+      let node = rep.root;
+      for (const san of state.path) node = node.children[san];
+      if (!node.children[move.san]) {
+        node.children[move.san] = { san: move.san, note: '', nag: '', children: {} };
+        recordActivity('add');
       }
-      const moveObj = chess.move({ from: state.selectedSquare, to: sq, promotion: 'q' });
-      if (moveObj) {
-        state.selectedSquare = null;
-        if (trainActive) {
-          handleTrainMove(moveObj);
-          return;
-        }
-        playSound(moveObj.captured ? 'capture' : 'move');
-        const rep = getActiveRep();
-        let node = getCurrentNode();
-        if (!node.children[moveObj.san]) {
-          node.children[moveObj.san] = createEmptyNode(chess.fen());
-          saveState();
-        }
-        state.path.push(moveObj.san);
-        renderWorkspace();
-      } else {
-        const p = chess.get(sq);
-        state.selectedSquare = (p && p.color === chess.turn()) ? sq : null;
-        renderMainBoard();
-      }
+      state.path.push(move.san);
+      selectedSq = null;
+      saveState();
+      renderWorkspace();
+      return true;
     }
 
-    // --- Navigation Helpers (with Sound!) ---
-    function stepPrev() {
-      if (!state.path.length) return;
-      state.path.pop();
-      state.selectedSquare = null;
-      syncChessToPath();
-      playSound('move');
-      renderWorkspace();
-    }
-    function stepNext() {
-      const node = getCurrentNode();
-      if (!node || !node.children) return;
-      const keys = Object.keys(node.children);
-      if (!keys.length) return;
-      const san = keys[0];
-      const moveObj = chess.move(san);
-      if (moveObj) {
-        state.path.push(san);
-        state.selectedSquare = null;
-        playSound(moveObj.captured ? 'capture' : 'move');
-        renderWorkspace();
-      }
-    }
-    function stepFirst() {
-      if (!state.path.length) return;
-      state.path = [];
-      state.selectedSquare = null;
-      syncChessToPath();
-      playSound('move');
-      renderWorkspace();
-    }
-    function stepLast() {
-      let node = getCurrentNode();
-      let moved = false;
-      while (node && node.children) {
-        const keys = Object.keys(node.children);
-        if (!keys.length) break;
-        const san = keys[0];
-        if (!chess.move(san)) break;
-        state.path.push(san);
-        node = node.children[san];
-        moved = true;
-      }
-      if (moved) {
-        state.selectedSquare = null;
-        playSound('move');
-        renderWorkspace();
-      }
-    }
-
-    // --- Move Tree ---
     function renderMoveTree() {
       const rep = getActiveRep();
-      const container = document.getElementById('move-tree');
-      const mc = countMoves(rep ? rep.root : null);
-      document.getElementById('ws-rep-moves').textContent = `${mc} moves`;
-      document.getElementById('tree-moves-count').textContent = `${mc} moves`;
-      document.getElementById('stat-rep-moves').textContent = mc;
-      document.getElementById('stat-rep-trained').textContent = (rep && rep.lastTrained) || 'Never';
-
-      if (!rep || !Object.keys(rep.root.children).length) {
-        container.innerHTML = '<div class="text-neutral-500 text-center py-4">Play a move on the board to start building this repertoire.</div>';
-        return;
+      const el = document.getElementById('move-tree');
+      if (!rep) { el.innerHTML = ''; return; }
+      const chips = [];
+      function walk(node, path) {
+        const keys = Object.keys(node.children || {});
+        for (const san of keys) {
+          const nextPath = [...path, san];
+          const isAct = nextPath.length === state.path.length && nextPath.every((v, i) => v === state.path[i]);
+          const ply = nextPath.length;
+          const label = ply % 2 === 1 ? `${Math.ceil(ply / 2)}. ${san}` : san;
+          const nagStr = node.children[san].nag || '';
+          chips.push(`<button data-jump='${JSON.stringify(nextPath)}' class="px-2 py-1 rounded-lg text-xs font-medium ${isAct ? 'bg-[#f5a623] text-[#0d0d0d]' : 'bg-[#1f1f1f] hover:bg-[#2a2a2a] text-neutral-200'}">${label}${nagStr ? `<span class="ml-1 font-bold">${nagStr}</span>` : ''}</button>`);
+          walk(node.children[san], nextPath);
+        }
       }
-
-      const activePathStr = state.path.join(' ');
-      let html = '';
-      function walk(node, pathArr, depth) {
-        const keys = Object.keys(node.children);
-        keys.forEach((san, idx) => {
-          const nextPath = [...pathArr, san];
-          const isCurrent = nextPath.join(' ') === activePathStr;
-          const moveNum = Math.floor(depth / 2) + 1;
-          const label = depth % 2 === 0 ? `${moveNum}. ${san}` : `${moveNum}... ${san}`;
-          html += `<button data-jump-path="${encodeURIComponent(JSON.stringify(nextPath))}" class="px-2 py-1 rounded-lg font-semibold mr-1 mb-1 transition ${isCurrent ? 'bg-[#f5a623] text-black' : 'bg-[#222] text-neutral-200 hover:bg-[#2c2c2c]'}">${label}</button>`;
-          walk(node.children[san], nextPath, depth + 1);
-        });
-      }
-      walk(rep.root, [], 0);
-      container.innerHTML = `<div class="flex flex-wrap">${html}</div>`;
-      container.querySelectorAll('[data-jump-path]').forEach(btn => {
+      walk(rep.root, []);
+      el.innerHTML = chips.length ? chips.join('') : '<span class="text-xs text-neutral-500">Make a move on the board to start building your repertoire.</span>';
+      el.querySelectorAll('[data-jump]').forEach(btn => {
         btn.addEventListener('click', () => {
-          state.path = JSON.parse(decodeURIComponent(btn.dataset.jumpPath));
-          state.selectedSquare = null;
-          syncChessToPath();
-          playSound('move');
+          state.path = JSON.parse(btn.dataset.jump);
+          selectedSq = null;
           renderWorkspace();
-        });
-      });
-    }
-
-    // --- Fast Persistent Transposition Index ---
-    function shortFen(fen) {
-      return fen.split(' ').slice(0, 4).join(' ');
-    }
-
-    async function buildFenIndexIfNeeded() {
-      if (fenIndex || isIndexing || !syncedGames.length) return;
-      isIndexing = true;
-      const el = document.getElementById('opening-book-content');
-      const idx = {};
-      const temp = new Chess();
-      const total = syncedGames.length;
-      const MAX_PLY = 48; // First 24 full moves for ultra-fast transposition lookup
-
-      for (let i = 0; i < total; i++) {
-        const g = syncedGames[i];
-        if (!g.m) continue;
-        const moves = g.m.split(' ');
-        temp.reset();
-        const limit = Math.min(moves.length, MAX_PLY);
-        for (let p = 0; p < limit; p++) {
-          const san = moves[p];
-          const sf = shortFen(temp.fen());
-          const ok = temp.move(san);
-          if (!ok) break;
-          if (!idx[sf]) idx[sf] = {};
-          if (!idx[sf][san]) idx[sf][san] = [0, 0, 0];
-          if (g.r === 'w') idx[sf][san][0]++;
-          else if (g.r === 'd') idx[sf][san][1]++;
-          else idx[sf][san][2]++;
-        }
-        if (i % 60 === 0) {
-          const pct = Math.round(((i + 1) / total) * 100);
-          el.innerHTML = `<div class="text-center py-6 space-y-1"><div class="text-xs font-bold text-[#f5a623]">Indexing transpositions (${pct}%)...</div><div class="text-[10px] text-neutral-400">One-time fast build for ${total.toLocaleString()} games (saved permanently)</div></div>`;
-          await new Promise(r => setTimeout(r, 0));
-        }
-      }
-      fenIndex = idx;
-      isIndexing = false;
-      try { await idbSet('fenIndex', fenIndex); } catch (e) {}
-      renderOpeningBook();
-    }
-
-    function renderOpeningBook() {
-      const panel = document.getElementById('opening-book-panel');
-      if (!state.bookOpen) {
-        panel.classList.add('hidden');
-        return;
-      }
-      panel.classList.remove('hidden');
-      const el = document.getElementById('opening-book-content');
-
-      if (!syncedGames.length) {
-        el.innerHTML = '<div class="text-neutral-400 text-center py-4">No games synced yet. Open <b>Account</b> to sync your Lichess & Chess.com games.</div>';
-        return;
-      }
-      if (!fenIndex) {
-        buildFenIndexIfNeeded();
-        return;
-      }
-
-      const sf = shortFen(chess.fen());
-      const entry = fenIndex[sf];
-      if (!entry) {
-        el.innerHTML = '<div class="text-neutral-400 text-center py-4">No matching games reached this position.</div>';
-        return;
-      }
-
-      const rows = Object.entries(entry)
-        .map(([san, stats]) => ({ san, w: stats[0], d: stats[1], b: stats[2], total: stats[0] + stats[1] + stats[2] }))
-        .sort((a, b) => b.total - a.total);
-
-      el.innerHTML = rows.map(r => {
-        const wp = Math.round((r.w / r.total) * 100);
-        const dp = Math.round((r.d / r.total) * 100);
-        const bp = 100 - wp - dp;
-        return `
-          <button data-book-move="${r.san}" class="w-full flex items-center gap-2 p-1.5 rounded-lg hover:bg-[#222] transition text-left">
-            <span class="w-12 font-bold text-white text-xs">${r.san}</span>
-            <span class="w-10 text-[11px] text-neutral-400 font-semibold">${r.total}</span>
-            <div class="flex-1 h-4 rounded overflow-hidden flex text-[9px] font-bold">
-              ${wp ? `<div style="width:${wp}%" class="bg-white text-black flex items-center justify-center">${wp >= 15 ? wp + '%' : ''}</div>` : ''}
-              ${dp ? `<div style="width:${dp}%" class="bg-neutral-500 text-white flex items-center justify-center"></div>` : ''}
-              ${bp ? `<div style="width:${bp}%" class="bg-[#2c2c2c] text-neutral-200 flex items-center justify-center">${bp >= 15 ? bp + '%' : ''}</div>` : ''}
-            </div>
-          </button>
-        `;
-      }).join('');
-
-      el.querySelectorAll('[data-book-move]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const san = btn.dataset.bookMove;
-          const moveObj = chess.move(san);
-          if (moveObj) {
-            playSound(moveObj.captured ? 'capture' : 'move');
-            const node = getCurrentNode();
-            if (!node.children[san]) {
-              node.children[san] = createEmptyNode(chess.fen());
-              saveState();
-            }
-            state.path.push(san);
-            renderWorkspace();
-          }
         });
       });
     }
@@ -1002,561 +726,637 @@
       renderMainBoard();
       renderMoveTree();
       renderOpeningBook();
+      updateTrainCounts();
       const node = getCurrentNode();
       document.getElementById('move-note-input').value = (node && node.note) || '';
+      const activeNag = (node && node.nag) || '';
+      document.querySelectorAll('.nag-btn').forEach(b => {
+        const isOn = b.dataset.nag === activeNag && activeNag !== '';
+        b.classList.toggle('ring-2', isOn);
+        b.classList.toggle('ring-[#f5a623]', isOn);
+      });
     }
 
-    // --- Training Mode ---
-    function collectTrainingLine() {
+    // Board Editor (Your own position)
+    function fenToMap(fen) {
+      const map = {};
+      const rows = (fen || START_FEN).split(' ')[0].split('/');
+      const files = ['a','b','c','d','e','f','g','h'];
+      for (let r = 0; r < 8; r++) {
+        let c = 0;
+        for (const ch of rows[r]) {
+          if (/\d/.test(ch)) c += parseInt(ch, 10);
+          else { map[files[c] + (8 - r)] = ch; c++; }
+        }
+      }
+      return map;
+    }
+    function mapToFen(map, turn = 'w') {
+      const files = ['a','b','c','d','e','f','g','h'];
+      const rows = [];
+      for (let r = 8; r >= 1; r--) {
+        let s = '', empty = 0;
+        for (const f of files) {
+          const p = map[f + r];
+          if (!p) empty++;
+          else { if (empty) { s += empty; empty = 0; } s += p; }
+        }
+        if (empty) s += empty;
+        rows.push(s);
+      }
+      return `${rows.join('/')} ${turn} - - 0 1`;
+    }
+    function renderEditorPalette() {
+      const topC = newRepColor === 'w' ? 'b' : 'w';
+      const botC = newRepColor;
+      const makeBar = (c) => {
+        const ps = ['K','Q','R','B','N','P'].map(t => {
+          const code = c === 'w' ? t : t.toLowerCase();
+          const act = editorTool === code ? 'bg-[#f5a623]/25 ring-2 ring-[#f5a623]' : 'hover:bg-[#222]';
+          return `<button data-tool="${code}" class="w-9 h-9 rounded-lg flex items-center justify-center ${act}"><img src="${PIECE_IMG(code)}" class="w-7 h-7 pointer-events-none" /></button>`;
+        }).join('');
+        return `<button data-tool="hand" class="w-9 h-9 rounded-lg text-base ${editorTool === 'hand' ? 'bg-emerald-500/25 ring-2 ring-emerald-400' : 'hover:bg-[#222]'}">✋</button>${ps}<button data-tool="trash" class="w-9 h-9 rounded-lg text-base ${editorTool === 'trash' ? 'bg-red-500/25 ring-2 ring-red-400' : 'hover:bg-[#222]'}">🗑</button>`;
+      };
+      document.getElementById('editor-palette-top').innerHTML = makeBar(topC);
+      document.getElementById('editor-palette-bottom').innerHTML = makeBar(botC);
+      document.querySelectorAll('[data-tool]').forEach(btn => {
+        btn.addEventListener('click', () => { editorTool = btn.dataset.tool; renderEditorPalette(); });
+      });
+    }
+    function renderEditorBoard() {
+      const boardEl = document.getElementById('editor-board');
+      const files = newRepColor === 'w' ? ['a','b','c','d','e','f','g','h'] : ['h','g','f','e','d','c','b','a'];
+      const ranks = newRepColor === 'w' ? [8,7,6,5,4,3,2,1] : [1,2,3,4,5,6,7,8];
+      let html = '';
+      for (const r of ranks) {
+        for (const f of files) {
+          const sq = f + r;
+          const isLight = (files.indexOf(f) + r) % 2 === 1;
+          const pc = editorBoardMap[sq];
+          html += `<div data-esq="${sq}" class="${isLight ? 'sq-light' : 'sq-dark'} flex items-center justify-center cursor-pointer">${pc ? `<img src="${PIECE_IMG(pc)}" class="piece-img" />` : ''}</div>`;
+        }
+      }
+      boardEl.innerHTML = html;
+    }
+
+    // Smooth Drag & Drop helper
+    let dragGhost = null, mainDragFrom = null, editorDragFrom = null, editorDragPiece = null;
+    function startGhost(piece, x, y) {
+      if (dragGhost) dragGhost.remove();
+      dragGhost = document.createElement('img');
+      dragGhost.src = PIECE_IMG(piece);
+      dragGhost.className = 'drag-ghost';
+      dragGhost.style.left = x + 'px';
+      dragGhost.style.top = y + 'px';
+      document.body.appendChild(dragGhost);
+    }
+    function moveGhost(x, y) { if (dragGhost) { dragGhost.style.left = x + 'px'; dragGhost.style.top = y + 'px'; } }
+    function endGhost() { if (dragGhost) { dragGhost.remove(); dragGhost = null; } }
+
+    document.addEventListener('pointermove', (e) => { if (dragGhost) moveGhost(e.clientX, e.clientY); });
+    document.addEventListener('pointerup', (e) => {
+      if (mainDragFrom) {
+        const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-sq]');
+        if (el) attemptMainMove(mainDragFrom, el.dataset.sq);
+        mainDragFrom = null;
+        endGhost();
+      }
+      if (editorDragPiece) {
+        const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-esq]');
+        if (el) {
+          if (editorDragFrom) delete editorBoardMap[editorDragFrom];
+          editorBoardMap[el.dataset.esq] = editorDragPiece;
+        } else if (editorDragFrom) {
+          delete editorBoardMap[editorDragFrom]; // Dropped outside board -> delete!
+        }
+        editorDragFrom = null; editorDragPiece = null;
+        endGhost();
+        renderEditorBoard();
+      }
+    });
+
+    function createRepertoireFinal(fen) {
+      const name = document.getElementById('new-rep-name').value.trim() || 'My Repertoire';
+      const id = 'rep_' + Date.now();
+      state.repertoires.push({ id, name, color: newRepColor, root: { fen: fen || START_FEN, note: '', children: {} }, mistakes: [], trainedLines: [] });
+      saveState();
+      renderDashboard();
+      document.getElementById('modal-create').classList.add('hidden');
+      document.getElementById('modal-editor').classList.add('hidden');
+      openRepertoire(id);
+    }
+
+    function renderGlobalStats() {
+      document.getElementById('gstat-reps').textContent = state.repertoires.length;
+      document.getElementById('gstat-moves').textContent = state.repertoires.reduce((s, r) => s + countNodes(r.root), 0);
+      document.getElementById('gstat-games').textContent = syncedGames.length;
+      document.getElementById('gstat-index').textContent = fenIndex ? 'Indexed' : 'Not built yet';
+      const tc = state.repertoires.reduce((s, r) => s + (r.correctCount || 0), 0);
+      const tw = state.repertoires.reduce((s, r) => s + (r.wrongCount || 0), 0);
+      const ta = (tc + tw) ? Math.round((tc / (tc + tw)) * 100) : 0;
+      document.getElementById('gstat-correct').textContent = tc;
+      document.getElementById('gstat-wrong').textContent = tw;
+      document.getElementById('gstat-acc').textContent = ta + '%';
+      document.getElementById('global-heatmap').innerHTML = renderHeatmapHtml(state.activity);
+    }
+
+    // ---- Training Mode Helpers ----
+    function lineKey(moves) { return (moves || []).join(' '); }
+    function collectAllTrainingLines() {
       const rep = getActiveRep();
-      if (!rep) return [];
+      if (!rep || !rep.root) return [];
       const lines = [];
       function dfs(node, path) {
-        const keys = Object.keys(node.children);
+        const keys = Object.keys(node.children || {});
         if (!keys.length) {
           if (path.length) lines.push(path);
           return;
         }
-        keys.forEach(k => dfs(node.children[k], [...path, k]));
+        for (const san of keys) dfs(node.children[san], [...path, san]);
       }
       dfs(rep.root, []);
-      if (!lines.length) return [];
-      return lines[Math.floor(Math.random() * lines.length)];
-    }
-
-    function startTraining() {
-      const line = collectTrainingLine();
-      if (!line.length) { showToast('Add some moves to this repertoire first'); return; }
-      trainActive = true;
-      trainTargetMoves = line;
-      trainIndex = 0;
-      state.path = [];
-      syncChessToPath();
-      document.getElementById('btn-start-train').classList.add('hidden');
-      document.getElementById('btn-train-hint').classList.remove('hidden');
-      document.getElementById('btn-stop-train').classList.remove('hidden');
-      document.getElementById('train-status').textContent = 'Play the next move from your repertoire!';
-      renderMainBoard();
-    }
-
-    function handleTrainMove(moveObj) {
-      const expected = trainTargetMoves[trainIndex];
-      trainTotal++;
-      if (moveObj.san === expected) {
-        trainCorrect++;
-        playSound(moveObj.captured ? 'capture' : 'move');
-        state.path.push(moveObj.san);
-        trainIndex++;
-        document.getElementById('train-score').textContent = `${trainCorrect} / ${trainTotal}`;
-        if (trainIndex >= trainTargetMoves.length) {
-          showToast('Line completed! Great job!');
-          const rep = getActiveRep();
-          if (rep) { rep.lastTrained = new Date().toLocaleDateString(); saveState(); }
-          stopTraining();
-          return;
-        }
-        document.getElementById('train-status').textContent = `Correct! (${trainIndex}/${trainTargetMoves.length}) Play the next move.`;
-      } else {
-        chess.undo();
-        showToast(`Not quite! Try again.`);
-        document.getElementById('train-status').textContent = `Wrong move (${moveObj.san}). Try again or press Hint.`;
-        document.getElementById('train-score').textContent = `${trainCorrect} / ${trainTotal}`;
+      for (let i = lines.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [lines[i], lines[j]] = [lines[j], lines[i]];
       }
-      renderMainBoard();
+      return lines;
     }
-
-    function stopTraining() {
-      trainActive = false;
-      document.getElementById('btn-start-train').classList.remove('hidden');
-      document.getElementById('btn-train-hint').classList.add('hidden');
-      document.getElementById('btn-stop-train').classList.add('hidden');
-      document.getElementById('train-status').textContent = 'Click "Start Training" to test your memory on the moves in this repertoire.';
-      renderWorkspace();
+    function updateTrainCounts() {
+      const rep = getActiveRep();
+      if (!rep) return;
+      rep.mistakes = rep.mistakes || [];
+      rep.trainedLines = rep.trainedLines || [];
+      const allLines = collectAllTrainingLines();
+      const allKeys = new Set(allLines.map(lineKey));
+      const mistakeCount = rep.mistakes.filter(k => allKeys.has(k)).length;
+      const trainedSet = new Set(rep.trainedLines);
+      const newCount = allLines.filter(l => !trainedSet.has(lineKey(l))).length;
+      document.getElementById('count-mistakes').textContent = mistakeCount;
+      document.getElementById('count-new').textContent = newCount;
+      document.getElementById('stat-rep-moves').textContent = countNodes(rep.root);
+      document.getElementById('stat-rep-lines').textContent = allLines.length;
+      document.getElementById('stat-rep-mistakes').textContent = mistakeCount;
+      const c = rep.correctCount || 0, w = rep.wrongCount || 0;
+      const acc = (c + w) ? Math.round((c / (c + w)) * 100) : 0;
+      document.getElementById('stat-rep-correct').textContent = c;
+      document.getElementById('stat-rep-wrong').textContent = w;
+      document.getElementById('stat-rep-acc').textContent = acc + '%';
+      document.getElementById('rep-heatmap').innerHTML = renderHeatmapHtml(rep.activity);
     }
-
-    // --- PGN Cleaner (Fast for Chess.com & Lichess) ---
-    function extractSanMovesFromPgn(pgn) {
-      if (!pgn) return '';
-      const body = pgn.replace(/\[[^\]]*\]/g, ' ');
-      const noComments = body.replace(/\{[^}]*\}/g, ' ').replace(/\([^)]*\)/g, ' ');
-      return noComments
-        .replace(/\d+\.\.\./g, ' ')
-        .replace(/\d+\./g, ' ')
-        .replace(/\$\d+/g, ' ')
-        .replace(/(1-0|0-1|1\/2-1\/2|\*)/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
-
-    // --- Unlimited Sync (Lichess + Chess.com) ---
-    async function syncAllAccounts() {
-      const lUser = document.getElementById('input-lichess-user').value.trim();
-      const cUser = document.getElementById('input-chesscom-user').value.trim();
-      state.lichessUser = lUser;
-      state.chesscomUser = cUser;
+    function markLineTrained(moves) {
+      const rep = getActiveRep();
+      if (!rep) return;
+      const k = lineKey(moves);
+      rep.trainedLines = rep.trainedLines || [];
+      if (!rep.trainedLines.includes(k)) rep.trainedLines.push(k);
+      if (rep.mistakes) rep.mistakes = rep.mistakes.filter(x => x !== k);
       saveState();
-
-      const progress = document.getElementById('sync-progress-text');
-      const allGames = [];
-      progress.textContent = 'Starting sync...';
-
-      // Lichess (Unlimited NDJSON stream)
-      if (lUser) {
-        try {
-          progress.textContent = `Fetching Lichess games for ${lUser}...`;
-          const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(lUser)}?pgnInJson=false&moves=true&opening=false`, {
-            headers: { 'Accept': 'application/x-ndjson' }
-          });
-          if (res.ok && res.body) {
-            const reader = res.body.getReader();
-            const decoder = new TextDecoder();
-            let buf = '';
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              buf += decoder.decode(value, { stream: true });
-              const lines = buf.split('\n');
-              buf = lines.pop();
-              for (const line of lines) {
-                if (!line.trim()) continue;
-                try {
-                  const g = JSON.parse(line);
-                  if (!g.moves) continue;
-                  const r = g.winner === 'white' ? 'w' : g.winner === 'black' ? 'b' : 'd';
-                  allGames.push({ s: 'lichess', sp: g.speed || 'blitz', r, m: g.moves });
-                } catch (e) {}
-              }
-              if (allGames.length % 100 === 0) {
-                progress.textContent = `Synced ${allGames.length.toLocaleString()} games...`;
-              }
-            }
-          }
-        } catch (e) {
-          console.error('Lichess sync error:', e);
-        }
-      }
-
-      // Chess.com (Unlimited Monthly Archives)
-      if (cUser) {
-        try {
-          progress.textContent = `Fetching Chess.com archives for ${cUser}...`;
-          const archRes = await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(cUser.toLowerCase())}/games/archives`);
-          if (archRes.ok) {
-            const { archives = [] } = await archRes.json();
-            for (let i = 0; i < archives.length; i++) {
-              const url = archives[i];
-              progress.textContent = `Chess.com ${i + 1}/${archives.length} months • ${allGames.length.toLocaleString()} games`;
-              try {
-                const mRes = await fetch(url);
-                if (!mRes.ok) continue;
-                const { games = [] } = await mRes.json();
-                for (const g of games) {
-                  if (!g.pgn) continue;
-                  const moves = extractSanMovesFromPgn(g.pgn);
-                  if (!moves) continue;
-                  const wRes = g.white && g.white.result;
-                  const bRes = g.black && g.black.result;
-                  const r = wRes === 'win' ? 'w' : bRes === 'win' ? 'b' : 'd';
-                  allGames.push({ s: 'chesscom', sp: g.time_class || 'blitz', r, m: moves });
-                }
-              } catch (e) {}
-              await new Promise(r => setTimeout(r, 0));
-            }
-          }
-        } catch (e) {
-          console.error('Chess.com sync error:', e);
-        }
-      }
-
-      syncedGames = allGames;
-      fenIndex = null; // Rebuild once when Book is opened
-      await idbSet('syncedGames', syncedGames);
-      await idbSet('fenIndex', null);
-      progress.textContent = `Done! ${syncedGames.length.toLocaleString()} games saved permanently.`;
-      showToast(`Synced ${syncedGames.length.toLocaleString()} games!`);
-      renderHomeDashboard();
+      updateTrainCounts();
     }
-
-    // --- DOM Content Loaded Wiring ---
-    document.addEventListener('DOMContentLoaded', async () => {
-      await loadState();
-      document.getElementById('input-lichess-user').value = state.lichessUser;
-      document.getElementById('input-chesscom-user').value = state.chesscomUser;
-      renderHomeDashboard();
-
-      // Firebase Auth listener
-      if (auth) {
-        onAuthStateChanged(auth, async (user) => {
-          currentUser = user;
-          const btnIn = document.getElementById('btn-google-signin');
-          const btnOut = document.getElementById('btn-google-signout');
-          const emailEl = document.getElementById('auth-user-email');
-          if (user) {
-            emailEl.textContent = user.email || user.displayName || 'Signed in';
-            btnIn.classList.add('hidden');
-            btnOut.classList.remove('hidden');
-            setSyncStatus('syncing');
-            try {
-              const ref = doc(db, 'artifacts', appId, 'users', user.uid, 'data', 'repertoires');
-              const snap = await getDoc(ref);
-              if (snap.exists() && snap.data().payload) {
-                const cloud = JSON.parse(snap.data().payload);
-                if (cloud.repertoires) state.repertoires = cloud.repertoires;
-                if (cloud.lichessUser) state.lichessUser = cloud.lichessUser;
-                if (cloud.chesscomUser) state.chesscomUser = cloud.chesscomUser;
-                document.getElementById('input-lichess-user').value = state.lichessUser;
-                document.getElementById('input-chesscom-user').value = state.chesscomUser;
-                await idbSet('appState', cloud);
-                renderHomeDashboard();
-              }
-              setSyncStatus('synced');
-            } catch (e) {
-              console.error('Cloud load error:', e);
-              setSyncStatus('error');
+    function markLineMistake(moves) {
+      const rep = getActiveRep();
+      if (!rep) return;
+      const k = lineKey(moves);
+      rep.mistakes = rep.mistakes || [];
+      if (!rep.mistakes.includes(k)) rep.mistakes.push(k);
+      saveState();
+      updateTrainCounts();
+    }
+    function playOpponentMoveIfNeeded() {
+      if (!trainActive) return;
+      const rep = getActiveRep();
+      if (!rep) return;
+      syncChessToPath();
+      if (chess.turn() !== rep.color) {
+        const oppSan = trainTargetMoves[trainIndex];
+        if (!oppSan) { advanceToNextTrainingLine(); return; }
+        setTimeout(() => {
+          if (!trainActive) return;
+          const oppMove = chess.move(oppSan);
+          if (oppMove) {
+            playSound(oppMove.captured ? 'capture' : 'move');
+            state.path.push(oppSan);
+            trainIndex++;
+            renderMainBoard();
+            if (trainIndex >= trainTargetMoves.length) {
+              markLineTrained(trainTargetMoves);
+              setTimeout(() => advanceToNextTrainingLine(), 400);
+            } else {
+              document.getElementById('train-status').textContent = `Line ${trainCompletedLines + 1}/${trainTotalLines}: Your turn (${rep.color === 'w' ? 'White' : 'Black'}).`;
             }
           } else {
-            emailEl.textContent = 'Not signed in';
-            btnIn.classList.remove('hidden');
-            btnOut.classList.add('hidden');
-            setSyncStatus('offline');
+            advanceToNextTrainingLine();
           }
-        });
+        }, 350);
+      } else {
+        document.getElementById('train-status').textContent = `Line ${trainCompletedLines + 1}/${trainTotalLines}: Your turn (${rep.color === 'w' ? 'White' : 'Black'}).`;
       }
+    }
+    function advanceToNextTrainingLine() {
+      if (!trainQueue.length) {
+        trainActive = false;
+        document.getElementById('btn-stop-train').classList.add('hidden');
+        document.getElementById('train-status').textContent = `Session complete! You practiced all ${trainTotalLines} line(s).`;
+        showToast('Training complete!');
+        updateTrainCounts();
+        return;
+      }
+      trainTargetMoves = trainQueue.shift();
+      trainIndex = 0;
+      state.path = [];
+      renderMainBoard();
+      playOpponentMoveIfNeeded();
+    }
+    function startTraining(mode = 'all') {
+      const rep = getActiveRep();
+      if (!rep) return;
+      const allLines = collectAllTrainingLines();
+      if (!allLines.length) return showToast('Add some moves first!');
+      trainMode = mode;
+      if (mode === 'mistakes') {
+        const mSet = new Set(rep.mistakes || []);
+        trainQueue = allLines.filter(l => mSet.has(lineKey(l)));
+        if (!trainQueue.length) return showToast('No mistakes to review!');
+      } else if (mode === 'new') {
+        const tSet = new Set(rep.trainedLines || []);
+        trainQueue = allLines.filter(l => !tSet.has(lineKey(l)));
+        if (!trainQueue.length) return showToast('No new lines left!');
+      } else {
+        trainQueue = allLines;
+      }
+      trainTotalLines = trainQueue.length;
+      trainCompletedLines = 0;
+      trainActive = true;
+      document.getElementById('btn-stop-train').classList.remove('hidden');
+      advanceToNextTrainingLine();
+    }
+    function stopTraining() {
+      trainActive = false;
+      trainQueue = [];
+      trainTargetMoves = [];
+      trainIndex = 0;
+      const stopBtn = document.getElementById('btn-stop-train');
+      if (stopBtn) stopBtn.classList.add('hidden');
+    }
 
-      document.getElementById('btn-google-signin').addEventListener('click', async () => {
-        if (!auth) { showToast('Firebase is not configured in preview mode.'); return; }
-        try {
-          await signInWithPopup(auth, new GoogleAuthProvider());
-          showToast('Signed in successfully!');
-        } catch (err) {
-          showToast(`Sign-In error: ${err.code || err.message}`);
+    // ---- Opening Book & Transposition Index (IndexedDB cached) ----
+    let indexingInProgress = false;
+    async function buildFenIndexIfNeeded() {
+      if (fenIndex || indexingInProgress || !syncedGames.length) return;
+      indexingInProgress = true;
+      const statusEl = document.getElementById('book-status');
+      const contentEl = document.getElementById('book-content');
+      const idx = {};
+      const tmp = new Chess();
+      const total = syncedGames.length;
+      for (let i = 0; i < total; i++) {
+        const g = syncedGames[i];
+        tmp.reset();
+        const maxPly = Math.min(g.moves.length, 48);
+        for (let p = 0; p < maxPly; p++) {
+          const sf = shortFen(tmp.fen());
+          const nextSan = g.moves[p];
+          if (!idx[sf]) idx[sf] = {};
+          idx[sf][nextSan] = (idx[sf][nextSan] || 0) + 1;
+          if (!tmp.move(nextSan)) break;
+        }
+        if (i % 60 === 0) {
+          const pct = Math.round((i / total) * 100);
+          if (statusEl) statusEl.textContent = `Indexing ${pct}%`;
+          if (contentEl && bookOpen) contentEl.innerHTML = `<div class="text-center py-4 text-neutral-400">Indexing transpositions (${pct}%)...<br><span class="text-[10px]">One-time build for ${total} games</span></div>`;
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+      fenIndex = idx;
+      indexingInProgress = false;
+      await idbSet('fenIndex', fenIndex);
+      if (bookOpen) renderOpeningBook();
+    }
+    function renderOpeningBook() {
+      if (!bookOpen) return;
+      const statusEl = document.getElementById('book-status');
+      const contentEl = document.getElementById('book-content');
+      if (!syncedGames.length) {
+        statusEl.textContent = '0 games';
+        contentEl.innerHTML = '<div class="text-neutral-400 py-2">No games synced yet. Go to Account → Save & Sync All Games.</div>';
+        return;
+      }
+      if (!fenIndex) {
+        buildFenIndexIfNeeded();
+        return;
+      }
+      syncChessToPath();
+      const sf = shortFen(chess.fen());
+      const bucket = fenIndex[sf] || {};
+      const entries = Object.entries(bucket).sort((a, b) => b[1] - a[1]);
+      const total = entries.reduce((s, e) => s + e[1], 0);
+      statusEl.textContent = `${total} games`;
+      if (!entries.length) {
+        contentEl.innerHTML = '<div class="text-neutral-400 py-2">No matching games found for this position.</div>';
+        return;
+      }
+      contentEl.innerHTML = entries.map(([san, count]) => {
+        const pct = total ? Math.round((count / total) * 100) : 0;
+        return `<button data-book-move="${san}" class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-[#1c1c1c] hover:bg-[#262626] border border-[#2a2a2a] text-left">
+          <span class="font-bold text-neutral-100">${san}</span>
+          <span class="text-neutral-400">${count} game${count === 1 ? '' : 's'} (${pct}%)</span>
+        </button>`;
+      }).join('');
+      contentEl.querySelectorAll('[data-book-move]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const san = btn.dataset.bookMove;
+          syncChessToPath();
+          const m = chess.move(san);
+          if (m) attemptMainMove(m.from, m.to);
+        });
+      });
+    }
+
+    async function syncAllGames() {
+      const lu = document.getElementById('input-lichess').value.trim();
+      const cu = document.getElementById('input-chesscom').value.trim();
+      state.lichessUser = lu; state.chesscomUser = cu;
+      await saveState();
+      const prog = document.getElementById('sync-progress');
+      const collected = [];
+      try {
+        if (lu) {
+          prog.textContent = `Fetching Lichess games for ${lu}...`;
+          const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(lu)}?moves=true&pgnInJson=true&opening=false`, { headers: { Accept: 'application/x-ndjson' } });
+          const text = await res.text();
+          for (const line of text.split('\n')) {
+            if (!line.trim()) continue;
+            const g = JSON.parse(line);
+            if (g.moves) collected.push({ id: g.id, moves: g.moves.split(' ') });
+          }
+        }
+        if (cu) {
+          prog.textContent = `Fetching Chess.com games for ${cu}...`;
+          const archRes = await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(cu)}/games/archives`);
+          const arch = await archRes.json();
+          for (const url of (arch.archives || [])) {
+            const gRes = await fetch(url);
+            const data = await gRes.json();
+            for (const g of (data.games || [])) {
+              if (!g.pgn) continue;
+              const tmp = new Chess();
+              if (tmp.load_pgn(g.pgn)) collected.push({ id: g.url, moves: tmp.history() });
+            }
+          }
+        }
+        syncedGames = collected;
+        fenIndex = null;
+        await idbSet('syncedGames', syncedGames);
+        await idbSet('fenIndex', null);
+        prog.textContent = `Synced ${syncedGames.length} games!`;
+        showToast(`Synced ${syncedGames.length} games`);
+      } catch (e) {
+        prog.textContent = 'Sync error. Check usernames.';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const savedState = await idbGet('appState');
+      if (savedState) state = Object.assign(state, savedState);
+      syncedGames = (await idbGet('syncedGames')) || [];
+      fenIndex = (await idbGet('fenIndex')) || null;
+      document.getElementById('input-lichess').value = state.lichessUser || '';
+      document.getElementById('input-chesscom').value = state.chesscomUser || '';
+      renderDashboard();
+
+      // Main board pointer events (Smooth Drag + Click)
+      const mainBoard = document.getElementById('main-board');
+      mainBoard.addEventListener('pointerdown', (e) => {
+        const sqEl = e.target.closest('[data-sq]');
+        if (!sqEl) return;
+        const sq = sqEl.dataset.sq;
+        syncChessToPath();
+        const p = chess.get(sq);
+        if (p) {
+          const pc = p.color === 'w' ? p.type.toUpperCase() : p.type.toLowerCase();
+          mainDragFrom = sq;
+          startGhost(pc, e.clientX, e.clientY);
+        } else if (selectedSq) {
+          attemptMainMove(selectedSq, sq);
+          selectedSq = null;
         }
       });
 
-      document.getElementById('btn-google-signout').addEventListener('click', async () => {
-        if (!auth) return;
-        await signOut(auth);
-        showToast('Signed out.');
+      // Editor board pointer events (Smooth Drag + Free Placement + Delete outside)
+      const editorBoard = document.getElementById('editor-board');
+      editorBoard.addEventListener('pointerdown', (e) => {
+        const sqEl = e.target.closest('[data-esq]');
+        if (!sqEl) return;
+        const sq = sqEl.dataset.esq;
+        if (editorTool === 'trash') { delete editorBoardMap[sq]; renderEditorBoard(); return; }
+        if (editorTool === 'hand') {
+          if (editorBoardMap[sq]) {
+            editorDragFrom = sq;
+            editorDragPiece = editorBoardMap[sq];
+            startGhost(editorDragPiece, e.clientX, e.clientY);
+          }
+        } else {
+          editorBoardMap[sq] = editorTool;
+          renderEditorBoard();
+        }
       });
 
-      // Modal Close buttons
-      document.querySelectorAll('[data-close]').forEach(btn => {
-        btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden'));
+      // Editor FEN / PGN paste
+      document.getElementById('editor-fen-input').addEventListener('input', (e) => {
+        const v = e.target.value.trim();
+        const t = new Chess();
+        if (t.load(v)) { editorBoardMap = fenToMap(t.fen()); renderEditorBoard(); }
+      });
+      document.getElementById('editor-pgn-input').addEventListener('input', (e) => {
+        const v = e.target.value.trim();
+        const t = new Chess();
+        if (t.load_pgn(v)) { editorBoardMap = fenToMap(t.fen()); renderEditorBoard(); }
       });
 
-      // Navigation
-      document.querySelectorAll('.bottom-nav-btn[data-nav]').forEach(btn => {
-        btn.addEventListener('click', () => switchMainView(btn.dataset.nav));
-      });
-      document.getElementById('btn-open-account').addEventListener('click', () => document.getElementById('modal-account').classList.remove('hidden'));
-      document.getElementById('btn-sync-badge').addEventListener('click', () => document.getElementById('modal-account').classList.remove('hidden'));
-      document.getElementById('btn-back-home').addEventListener('click', () => { switchMainView('home'); renderHomeDashboard(); });
-      document.querySelectorAll('.ws-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => switchWsTab(btn.dataset.wsTab));
-      });
+      // Create Repertoire modal
+      const openCreate = () => { document.getElementById('new-rep-name').value = ''; document.getElementById('modal-create').classList.remove('hidden'); };
+      document.getElementById('btn-open-create').addEventListener('click', openCreate);
+      document.getElementById('btn-empty-create').addEventListener('click', openCreate);
+      document.getElementById('close-create').addEventListener('click', () => document.getElementById('modal-create').classList.add('hidden'));
 
-      // Board controls
-      document.getElementById('btn-flip-board').addEventListener('click', () => {
-        state.orientation = state.orientation === 'w' ? 'b' : 'w';
-        renderMainBoard();
-      });
-
-      // Open Create Repertoire modal
-      const openCreateModal = () => {
-        document.getElementById('modal-create').classList.remove('hidden');
-        const nameInput = document.getElementById('new-rep-name');
-        if (nameInput) nameInput.focus();
-      };
-      document.getElementById('btn-open-create').addEventListener('click', openCreateModal);
-      document.getElementById('btn-empty-create').addEventListener('click', openCreateModal);
-
-      // Pick Color (White / Black)
       document.querySelectorAll('.pick-color-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           newRepColor = btn.dataset.pickColor;
           document.querySelectorAll('.pick-color-btn').forEach(b => {
-            const active = b === btn;
-            b.classList.toggle('border-[#f5a623]', active);
-            b.classList.toggle('border-[#333]', !active);
+            const act = b === btn;
+            b.classList.toggle('border-[#f5a623]', act); b.classList.toggle('bg-[#242424]', act); b.classList.toggle('text-white', act);
+            b.classList.toggle('border-[#333]', !act); b.classList.toggle('bg-[#111]', !act); b.classList.toggle('text-neutral-300', !act);
           });
         });
       });
-
-      // Pick Starting Position (Standard / Your own position)
       document.querySelectorAll('.pick-start-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           newRepStartMode = btn.dataset.pickStart;
           document.querySelectorAll('.pick-start-btn').forEach(b => {
-            const active = b === btn;
-            b.classList.toggle('border-[#f5a623]', active);
-            b.classList.toggle('bg-[#242424]', active);
-            b.classList.toggle('text-white', active);
-            b.classList.toggle('border-[#333]', !active);
-            b.classList.toggle('bg-[#111]', !active);
-            b.classList.toggle('text-neutral-300', !active);
+            const act = b === btn;
+            b.classList.toggle('border-[#f5a623]', act); b.classList.toggle('bg-[#242424]', act); b.classList.toggle('text-white', act);
+            b.classList.toggle('border-[#333]', !act); b.classList.toggle('bg-[#111]', !act); b.classList.toggle('text-neutral-300', !act);
           });
         });
       });
-
-      // --- Board Editor Logic (Your Own Position - Smooth Drag & Drop) ---
-      let dragState = null; // { piece: {color, type}, fromSq: string|null, ghostEl: HTMLElement }
-
-      function clearEditorDrag() {
-        if (dragState && dragState.ghostEl) {
-          dragState.ghostEl.remove();
-        }
-        dragState = null;
-        editorDragFrom = null;
-      }
-
-      function startEditorDrag(e, piece, fromSq) {
-        if (e.button !== undefined && e.button !== 0) return;
-        e.preventDefault();
-        clearEditorDrag();
-
-        const clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0].clientX);
-        const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0].clientY);
-
-        const ghost = document.createElement('img');
-        ghost.src = `${PIECE_CDN}${piece.color}${piece.type.toUpperCase()}.svg`;
-        ghost.className = 'fixed w-12 h-12 sm:w-14 sm:h-14 pointer-events-none z-[999] piece-shadow';
-        ghost.style.left = `${clientX}px`;
-        ghost.style.top = `${clientY}px`;
-        ghost.style.transform = 'translate(-50%, -50%) scale(1.12)';
-        ghost.style.transition = 'none';
-        document.body.appendChild(ghost);
-
-        dragState = { piece, fromSq, ghostEl: ghost };
-
-        // Hide the piece on the source square while dragging for smooth feel
-        if (fromSq) {
-          const srcBtn = document.querySelector(`#editor-board [data-ed-sq="${fromSq}"] img`);
-          if (srcBtn) srcBtn.style.opacity = '0.2';
-        }
-      }
-
-      function moveEditorDrag(e) {
-        if (!dragState || !dragState.ghostEl) return;
-        const clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0].clientX);
-        const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0].clientY);
-        if (clientX === undefined || clientY === undefined) return;
-        if (e.cancelable) e.preventDefault();
-        dragState.ghostEl.style.left = `${clientX}px`;
-        dragState.ghostEl.style.top = `${clientY}px`;
-      }
-
-      function endEditorDrag(e) {
-        if (!dragState) return;
-        const clientX = e.clientX !== undefined ? e.clientX : (e.changedTouches && e.changedTouches[0].clientX);
-        const clientY = e.clientY !== undefined ? e.clientY : (e.changedTouches && e.changedTouches[0].clientY);
-
-        const boardEl = document.getElementById('editor-board');
-        const rect = boardEl.getBoundingClientRect();
-        const isOutside = (
-          clientX < rect.left ||
-          clientX > rect.right ||
-          clientY < rect.top ||
-          clientY > rect.bottom
-        );
-
-        const { piece, fromSq } = dragState;
-        clearEditorDrag();
-
-        if (isOutside) {
-          // Dragged outside the board from any direction -> delete piece
-          if (fromSq) {
-            editorChess.remove(fromSq);
-            playSound('capture');
-            renderEditorBoard();
-          }
-          return;
-        }
-
-        // Find target square under pointer
-        const elBelow = document.elementFromPoint(clientX, clientY);
-        const sqBtn = elBelow ? elBelow.closest('[data-ed-sq]') : null;
-        if (sqBtn) {
-          const toSq = sqBtn.dataset.edSq;
-          if (fromSq && fromSq !== toSq) {
-            editorChess.remove(fromSq);
-          }
-          editorChess.put(piece, toSq);
-          playSound('move');
-          renderEditorBoard();
-        } else if (fromSq) {
-          renderEditorBoard();
-        }
-      }
-
-      document.addEventListener('pointermove', moveEditorDrag, { passive: false });
-      document.addEventListener('pointerup', endEditorDrag);
-      document.addEventListener('pointercancel', () => { clearEditorDrag(); renderEditorBoard(); });
-
-      function renderEditorPalette() {
-        const topColor = newRepColor === 'w' ? 'b' : 'w';
-        const botColor = newRepColor;
-        const makeBar = (color) => {
-          const pieces = ['K','Q','R','B','N','P'].map(t => {
-            const code = color + t;
-            const active = editorTool === code ? 'bg-[#f5a623]/25 ring-2 ring-[#f5a623]' : 'hover:bg-[#222]';
-            return `<button type="button" data-ed-tool="${code}" class="ed-tool-btn aspect-square rounded-lg flex items-center justify-center transition touch-none cursor-grab active:cursor-grabbing ${active}"><img src="${PIECE_CDN}${code}.svg" class="w-7 h-7 pointer-events-none" alt="" /></button>`;
-          }).join('');
-          const handActive = editorTool === 'hand' ? 'bg-emerald-500/25 ring-2 ring-emerald-400 text-emerald-300' : 'text-neutral-300 hover:bg-[#222]';
-          const trashActive = editorTool === 'trash' ? 'bg-red-500/25 ring-2 ring-red-400 text-red-300' : 'text-neutral-300 hover:bg-[#222]';
-          return `<button type="button" data-ed-tool="hand" class="ed-tool-btn aspect-square rounded-lg flex items-center justify-center text-sm font-bold transition ${handActive}" title="Move piece">✋</button>${pieces}<button type="button" data-ed-tool="trash" class="ed-tool-btn aspect-square rounded-lg flex items-center justify-center text-sm font-bold transition ${trashActive}" title="Remove piece">🗑</button>`;
-        };
-        document.getElementById('editor-palette-top').innerHTML = makeBar(topColor);
-        document.getElementById('editor-palette-bottom').innerHTML = makeBar(botColor);
-        document.querySelectorAll('.ed-tool-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            editorTool = btn.dataset.edTool;
-            renderEditorPalette();
-          });
-          // Allow dragging directly from palette onto the board
-          const tool = btn.dataset.edTool;
-          if (tool && tool.length === 2) {
-            btn.addEventListener('pointerdown', (e) => {
-              startEditorDrag(e, { color: tool[0], type: tool[1].toLowerCase() }, null);
-            });
-          }
-        });
-      }
-
-      function renderEditorBoard() {
-        const boardEl = document.getElementById('editor-board');
-        const files = newRepColor === 'w' ? ['a','b','c','d','e','f','g','h'] : ['h','g','f','e','d','c','b','a'];
-        const ranks = newRepColor === 'w' ? [8,7,6,5,4,3,2,1] : [1,2,3,4,5,6,7,8];
-        let html = '';
-        for (let r = 0; r < 8; r++) {
-          for (let f = 0; f < 8; f++) {
-            const sq = files[f] + ranks[r];
-            const isLight = (r + f) % 2 === 0;
-            const p = editorChess.get(sq);
-            const isSel = editorDragFrom === sq;
-            let bg = isLight ? '#f0d9b5' : '#b58863';
-            if (isSel) bg = '#f5a623';
-            html += `<button type="button" data-ed-sq="${sq}" style="background:${bg}" class="relative flex items-center justify-center w-full h-full p-0 border-0 focus:outline-none touch-none select-none">`;
-            if (f === 0) html += `<span class="absolute top-0.5 left-1 text-[8px] font-bold pointer-events-none ${isLight ? 'text-[#b58863]' : 'text-[#f0d9b5]'}">${ranks[r]}</span>`;
-            if (r === 7) html += `<span class="absolute bottom-0.5 right-1 text-[8px] font-bold pointer-events-none ${isLight ? 'text-[#b58863]' : 'text-[#f0d9b5]'}">${files[f]}</span>`;
-            if (p) html += `<img src="${PIECE_CDN}${p.color}${p.type.toUpperCase()}.svg" class="w-[86%] h-[86%] piece-shadow pointer-events-none select-none" draggable="false" alt="" />`;
-            html += '</button>';
-          }
-        }
-        boardEl.innerHTML = html;
-
-        boardEl.querySelectorAll('[data-ed-sq]').forEach(btn => {
-          btn.addEventListener('pointerdown', (e) => {
-            const sq = btn.dataset.edSq;
-            if (editorTool === 'trash') {
-              if (editorChess.get(sq)) {
-                editorChess.remove(sq);
-                playSound('capture');
-                renderEditorBoard();
-              }
-              return;
-            }
-            if (editorTool === 'hand') {
-              const p = editorChess.get(sq);
-              if (p) {
-                startEditorDrag(e, { color: p.color, type: p.type }, sq);
-              }
-            } else {
-              editorChess.put({ color: editorTool[0], type: editorTool[1].toLowerCase() }, sq);
-              playSound('move');
-              renderEditorBoard();
-            }
-          });
-        });
-      }
-
-      document.getElementById('editor-fen-input').addEventListener('input', (e) => {
-        const val = e.target.value.trim();
-        if (!val) return;
-        if (editorChess.load(val)) {
-          editorDragFrom = null;
-          renderEditorBoard();
-          showToast('FEN position loaded!');
-        }
-      });
-
-      document.getElementById('editor-pgn-input').addEventListener('input', (e) => {
-        const val = e.target.value.trim();
-        if (!val) return;
-        const temp = new Chess();
-        if (temp.load_pgn(val)) {
-          editorChess.load(temp.fen());
-          editorDragFrom = null;
-          renderEditorBoard();
-          showToast('PGN position loaded!');
-        }
-      });
-
-      document.getElementById('btn-editor-continue').addEventListener('click', () => {
-        const rep = {
-          id: 'rep_' + Date.now(),
-          name: pendingCustomRepName || 'Custom Position',
-          color: newRepColor,
-          lastTrained: 'Never',
-          root: createEmptyNode(editorChess.fen())
-        };
-        state.repertoires.unshift(rep);
-        saveState();
-        document.getElementById('modal-board-editor').classList.add('hidden');
-        document.getElementById('editor-fen-input').value = '';
-        document.getElementById('editor-pgn-input').value = '';
-        renderHomeDashboard();
-        openRepertoire(rep.id, 'build');
-      });
-
       document.getElementById('btn-confirm-create').addEventListener('click', () => {
-        const name = document.getElementById('new-rep-name').value.trim();
-        if (!name) { showToast('Please enter a repertoire name'); return; }
         if (newRepStartMode === 'custom') {
-          pendingCustomRepName = name;
-          document.getElementById('new-rep-name').value = '';
-          document.getElementById('modal-create').classList.add('hidden');
+          editorBoardMap = fenToMap(START_FEN);
+          editorTool = 'hand';
           document.getElementById('editor-fen-input').value = '';
           document.getElementById('editor-pgn-input').value = '';
-          editorTool = 'hand';
-          editorDragFrom = null;
-          editorChess.reset();
-          renderEditorPalette();
-          renderEditorBoard();
-          document.getElementById('modal-board-editor').classList.remove('hidden');
-          return;
+          renderEditorPalette(); renderEditorBoard();
+          document.getElementById('modal-create').classList.add('hidden');
+          document.getElementById('modal-editor').classList.remove('hidden');
+        } else {
+          createRepertoireFinal(START_FEN);
         }
-        const rep = {
-          id: 'rep_' + Date.now(),
-          name,
-          color: newRepColor,
-          lastTrained: 'Never',
-          root: createEmptyNode(START_FEN)
-        };
-        state.repertoires.unshift(rep);
-        saveState();
-        document.getElementById('new-rep-name').value = '';
-        document.getElementById('modal-create').classList.add('hidden');
-        renderHomeDashboard();
-        openRepertoire(rep.id, 'build');
+      });
+      document.getElementById('close-editor').addEventListener('click', () => document.getElementById('modal-editor').classList.add('hidden'));
+      document.getElementById('btn-editor-continue').addEventListener('click', () => createRepertoireFinal(mapToFen(editorBoardMap, 'w')));
+
+      // Workspace buttons
+      document.getElementById('btn-back').addEventListener('click', () => {
+        stopTraining();
+        document.getElementById('view-workspace').classList.add('hidden');
+        document.getElementById('view-dashboard').classList.remove('hidden');
+        renderDashboard();
+      });
+      document.querySelectorAll('.ws-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.tab;
+          document.querySelectorAll('.ws-tab').forEach(b => {
+            const act = b === btn;
+            b.classList.toggle('bg-[#f5a623]', act); b.classList.toggle('text-[#0d0d0d]', act);
+            b.classList.toggle('text-neutral-300', !act);
+          });
+          document.getElementById('panel-build').classList.toggle('hidden', tab !== 'build');
+          document.getElementById('panel-train').classList.toggle('hidden', tab !== 'train');
+          document.getElementById('panel-stats').classList.toggle('hidden', tab !== 'stats');
+          if (tab !== 'train') stopTraining();
+          updateTrainCounts();
+        });
+      });
+      document.getElementById('btn-flip').addEventListener('click', () => { state.flipped = !state.flipped; renderMainBoard(); });
+      document.getElementById('btn-toggle-book').addEventListener('click', () => {
+        bookOpen = !bookOpen;
+        document.getElementById('book-panel').classList.toggle('hidden', !bookOpen);
+        if (bookOpen) renderOpeningBook();
+      });
+      document.getElementById('nav-first').addEventListener('click', () => { if (state.path.length) { state.path = []; playSound('move'); renderWorkspace(); } });
+      document.getElementById('nav-prev').addEventListener('click', () => { if (state.path.length) { state.path.pop(); playSound('move'); renderWorkspace(); } });
+      document.getElementById('nav-next').addEventListener('click', () => {
+        const node = getCurrentNode();
+        const keys = node ? Object.keys(node.children || {}) : [];
+        if (keys.length) { state.path.push(keys[0]); playSound('move'); renderWorkspace(); }
+      });
+      document.getElementById('nav-last').addEventListener('click', () => {
+        let moved = false;
+        let node = getCurrentNode();
+        while (node && Object.keys(node.children || {}).length) {
+          const k = Object.keys(node.children)[0];
+          state.path.push(k);
+          node = node.children[k];
+          moved = true;
+        }
+        if (moved) playSound('move');
+        renderWorkspace();
+      });
+      document.getElementById('btn-delete-move').addEventListener('click', () => {
+        if (!state.path.length) return;
+        const rep = getActiveRep();
+        const lastSan = state.path.pop();
+        let node = rep.root;
+        for (const s of state.path) node = node.children[s];
+        delete node.children[lastSan];
+        saveState(); renderWorkspace();
+      });
+      document.getElementById('btn-save-note').addEventListener('click', () => {
+        const node = getCurrentNode();
+        if (!node) return;
+        node.note = document.getElementById('move-note-input').value;
+        saveState(); showToast('Note saved');
+      });
+      document.querySelectorAll('.nag-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const node = getCurrentNode();
+          if (!node || !state.path.length) return showToast('Select a move first');
+          node.nag = btn.dataset.nag;
+          saveState();
+          renderWorkspace();
+        });
       });
 
-      // PWA Install Prompt
-      let deferredInstallPrompt = null;
-      const btnInstall = document.getElementById('btn-install-pwa');
-      window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        deferredInstallPrompt = e;
-        if (btnInstall) btnInstall.classList.remove('hidden');
+      // Training buttons
+      document.getElementById('btn-train-all').addEventListener('click', () => startTraining('all'));
+      document.getElementById('btn-train-mistakes').addEventListener('click', () => startTraining('mistakes'));
+      document.getElementById('btn-train-new').addEventListener('click', () => startTraining('new'));
+      document.getElementById('btn-stop-train').addEventListener('click', () => {
+        stopTraining();
+        document.getElementById('train-status').textContent = 'Training stopped.';
       });
-      if (btnInstall) {
-        btnInstall.addEventListener('click', async () => {
-          if (!deferredInstallPrompt) return;
-          deferredInstallPrompt.prompt();
-          await deferredInstallPrompt.userChoice;
-          deferredInstallPrompt = null;
-          btnInstall.classList.add('hidden');
+      document.getElementById('btn-train-hint').addEventListener('click', () => {
+        if (!trainActive) return;
+        const expected = trainTargetMoves[trainIndex];
+        if (expected) {
+          document.getElementById('train-status').textContent = `Hint: Play ${expected}`;
+          showToast(`Hint: ${expected}`);
+        }
+      });
+
+      // Delete Repertoire
+      document.getElementById('btn-delete-rep').addEventListener('click', () => {
+        const rep = getActiveRep();
+        if (!rep) return;
+        state.repertoires = state.repertoires.filter(r => r.id !== rep.id);
+        state.activeRepId = null;
+        state.path = [];
+        stopTraining();
+        saveState();
+        document.getElementById('view-workspace').classList.add('hidden');
+        document.getElementById('view-dashboard').classList.remove('hidden');
+        renderDashboard();
+        showToast('Repertoire deleted');
+      });
+
+      // Bottom Navigation (My repertoires / Statistics)
+      document.querySelectorAll('.bnav').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.nav;
+          stopTraining();
+          document.querySelectorAll('.bnav').forEach(b => {
+            const act = b === btn;
+            b.classList.toggle('text-[#f5a623]', act);
+            b.classList.toggle('text-neutral-400', !act);
+          });
+          document.getElementById('view-workspace').classList.add('hidden');
+          document.getElementById('view-dashboard').classList.toggle('hidden', target !== 'dashboard');
+          document.getElementById('view-stats').classList.toggle('hidden', target !== 'stats');
+          if (target === 'stats') renderGlobalStats();
+          if (target === 'dashboard') renderDashboard();
         });
-      }
+      });
+
+      // Account modal
+      const openAcc = () => document.getElementById('modal-account').classList.remove('hidden');
+      document.getElementById('btn-account-top').addEventListener('click', openAcc);
+      document.getElementById('btn-nav-account').addEventListener('click', openAcc);
+      document.getElementById('close-account').addEventListener('click', () => document.getElementById('modal-account').classList.add('hidden'));
+      document.getElementById('btn-google-auth').addEventListener('click', async () => {
+        if (!fbAuth) return showToast('Firebase unavailable');
+        if (currentUser) await signOut(fbAuth);
+        else await signInWithPopup(fbAuth, new GoogleAuthProvider());
+      });
+      document.getElementById('btn-sync-games').addEventListener('click', syncAllGames);
+
+      // Keyboard arrows
+      document.addEventListener('keydown', (e) => {
+        if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+        if (e.key === 'ArrowLeft') document.getElementById('nav-prev').click();
+        if (e.key === 'ArrowRight') document.getElementById('nav-next').click();
+        if (e.key === 'Home') document.getElementById('nav-first').click();
+        if (e.key === 'End') document.getElementById('nav-last').click();
+      });
     });
   </script>
 </body>
