@@ -558,7 +558,7 @@
       for (const r of ranks) {
         for (const f of files) {
           const sq = f + r;
-          const isLight = (files.indexOf(f) + r) % 2 === 1;
+          const isLight = (f.charCodeAt(0) + r) % 2 === 1;
           const p = temp.get(sq);
           const pc = p ? (p.color === 'w' ? p.type.toUpperCase() : p.type.toLowerCase()) : null;
           h += `<div class="${isLight ? 'sq-light' : 'sq-dark'} flex items-center justify-center">${pc ? `<img src="${PIECE_IMG(pc)}" class="w-[85%] h-[85%]" />` : ''}</div>`;
@@ -620,7 +620,7 @@
       for (const r of ranks) {
         for (const f of files) {
           const sq = f + r;
-          const isLight = (files.indexOf(f) + r) % 2 === 1;
+          const isLight = (f.charCodeAt(0) + r) % 2 === 1;
           const p = chess.get(sq);
           const pc = p ? (p.color === 'w' ? p.type.toUpperCase() : p.type.toLowerCase()) : null;
           const cls = [
@@ -791,7 +791,7 @@
       for (const r of ranks) {
         for (const f of files) {
           const sq = f + r;
-          const isLight = (files.indexOf(f) + r) % 2 === 1;
+          const isLight = (f.charCodeAt(0) + r) % 2 === 1;
           const pc = editorBoardMap[sq];
           html += `<div data-esq="${sq}" class="${isLight ? 'sq-light' : 'sq-dark'} flex items-center justify-center cursor-pointer">${pc ? `<img src="${PIECE_IMG(pc)}" class="piece-img" />` : ''}</div>`;
         }
@@ -1083,16 +1083,19 @@
         if (lu) {
           prog.textContent = `Fetching Lichess games for ${lu}...`;
           const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(lu)}?moves=true&pgnInJson=true&opening=false`, { headers: { Accept: 'application/x-ndjson' } });
+          if (!res.ok) throw new Error(`Lichess HTTP ${res.status}`);
           const text = await res.text();
           for (const line of text.split('\n')) {
             if (!line.trim()) continue;
             const g = JSON.parse(line);
             if (g.moves) collected.push({ id: g.id, moves: g.moves.split(' ') });
+            if (collected.length % 100 === 0) prog.textContent = `Fetched ${collected.length} games from Lichess...`;
           }
         }
         if (cu) {
           prog.textContent = `Fetching Chess.com games for ${cu}...`;
           const archRes = await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(cu)}/games/archives`);
+          if (!archRes.ok) throw new Error(`Chess.com HTTP ${archRes.status}`);
           const arch = await archRes.json();
           for (const url of (arch.archives || [])) {
             const gRes = await fetch(url);
@@ -1102,6 +1105,7 @@
               const tmp = new Chess();
               if (tmp.load_pgn(g.pgn)) collected.push({ id: g.url, moves: tmp.history() });
             }
+            prog.textContent = `Fetched ${collected.length} games total...`;
           }
         }
         syncedGames = collected;
@@ -1111,7 +1115,8 @@
         prog.textContent = `Synced ${syncedGames.length} games!`;
         showToast(`Synced ${syncedGames.length} games`);
       } catch (e) {
-        prog.textContent = 'Sync error. Check usernames.';
+        console.error('Sync error:', e);
+        prog.textContent = `Sync error: ${e.message || 'Check usernames or connection'}`;
       }
     }
 
