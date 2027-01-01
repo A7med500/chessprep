@@ -696,6 +696,8 @@
     const IDB_NAME = 'chessprep_games_db';
     const IDB_STORE = 'games_store';
     const IDB_KEY = 'all_synced_games';
+    const IDB_INDEX_KEY = 'fen_transposition_index';
+    const IDB_INDEX_COUNT_KEY = 'fen_transposition_count';
 
     function openGamesDB() {
       return new Promise((resolve, reject) => {
@@ -736,6 +738,45 @@
         });
       } catch (e) {
         return [];
+      }
+    }
+
+    async function saveFenIndexIDB(map, gamesCount) {
+      try {
+        const db = await openGamesDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          const store = tx.objectStore(IDB_STORE);
+          store.put(map, IDB_INDEX_KEY);
+          store.put(gamesCount, IDB_INDEX_COUNT_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {
+        console.warn('IndexedDB fenIndex save failed:', e);
+      }
+    }
+
+    async function loadFenIndexIDB(expectedCount) {
+      try {
+        const db = await openGamesDB();
+        return await new Promise((resolve) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const store = tx.objectStore(IDB_STORE);
+          const countReq = store.get(IDB_INDEX_COUNT_KEY);
+          countReq.onsuccess = () => {
+            if (countReq.result !== expectedCount) {
+              resolve(null);
+              return;
+            }
+            const mapReq = store.get(IDB_INDEX_KEY);
+            mapReq.onsuccess = () => resolve(mapReq.result instanceof Map ? mapReq.result : null);
+            mapReq.onerror = () => resolve(null);
+          };
+          countReq.onerror = () => resolve(null);
+        });
+      } catch (e) {
+        return null;
       }
     }
 
@@ -1405,7 +1446,7 @@
         if (i % 60 === 0) {
           if (content && !document.getElementById('opening-book-panel').classList.contains('hidden')) {
             const pct = Math.round(((i + 1) / total) * 100);
-            content.innerHTML = `<div class="text-center py-4 text-neutral-400">Indexing transpositions (${pct}%)...<br/><span class="text-[10px] text-neutral-500">One-time fast build for ${total} games</span></div>`;
+            content.innerHTML = `<div class="text-center py-4 text-neutral-400">Indexing transpositions (${pct}%)...<br/><span class="text-[10px] text-neutral-500">One-time build for ${total} games (saved permanently)</span></div>`;
           }
           await new Promise(r => setTimeout(r, 0));
         }
@@ -1414,6 +1455,7 @@
       fenIndex = newIndex;
       fenIndexGamesCount = total;
       fenIndexBuilding = false;
+      await saveFenIndexIDB(fenIndex, total);
       renderOpeningBook();
     }
 
@@ -1770,6 +1812,13 @@
       } else if (state.syncedGames.length > 0) {
         // Migrate any old games from localStorage into IndexedDB
         saveSyncedGamesIDB(state.syncedGames);
+      }
+      if (state.syncedGames.length > 0) {
+        const cachedIndex = await loadFenIndexIDB(state.syncedGames.length);
+        if (cachedIndex) {
+          fenIndex = cachedIndex;
+          fenIndexGamesCount = state.syncedGames.length;
+        }
       }
       renderHomeDashboard();
       if (typeof window.__initCloudAuth === 'function') window.__initCloudAuth();
