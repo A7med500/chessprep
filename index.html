@@ -134,12 +134,30 @@
             </div>
 
             <!-- Opening Book (Hidden until toggled) -->
-            <div id="book-panel" class="hidden bg-[#141414] border border-[#262626] rounded-2xl p-4">
-              <div class="flex items-center justify-between mb-2">
+            <div id="book-panel" class="hidden bg-[#141414] border border-[#262626] rounded-2xl p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-xs font-semibold uppercase tracking-wider text-[#f5a623]">Opening Book (Transpositions)</h3>
                 <span id="book-status" class="text-[11px] text-neutral-400"></span>
               </div>
+              <!-- Lichess-style Filters -->
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div class="flex items-center gap-1 bg-[#0d0d0d] p-1 rounded-lg border border-[#262626]">
+                  <button type="button" data-book-src="all" class="book-src-btn px-2 py-1 rounded bg-[#f5a623] text-[#0d0d0d] font-semibold">All</button>
+                  <button type="button" data-book-src="lichess" class="book-src-btn px-2 py-1 rounded text-neutral-300 hover:bg-[#1f1f1f]">Lichess</button>
+                  <button type="button" data-book-src="chesscom" class="book-src-btn px-2 py-1 rounded text-neutral-300 hover:bg-[#1f1f1f]">Chess.com</button>
+                </div>
+                <div class="flex items-center gap-1 bg-[#0d0d0d] p-1 rounded-lg border border-[#262626]">
+                  <button type="button" data-book-tc="all" class="book-tc-btn px-2 py-1 rounded bg-[#f5a623] text-[#0d0d0d] font-semibold">All</button>
+                  <button type="button" data-book-tc="bullet" class="book-tc-btn px-2 py-1 rounded text-neutral-300 hover:bg-[#1f1f1f]">Bullet</button>
+                  <button type="button" data-book-tc="blitz" class="book-tc-btn px-2 py-1 rounded text-neutral-300 hover:bg-[#1f1f1f]">Blitz</button>
+                  <button type="button" data-book-tc="rapid" class="book-tc-btn px-2 py-1 rounded text-neutral-300 hover:bg-[#1f1f1f]">Rapid</button>
+                </div>
+              </div>
               <div id="book-content" class="max-h-56 overflow-y-auto custom-scroll space-y-1.5 text-xs"></div>
+              <div id="book-recent-wrap" class="hidden pt-2 border-t border-[#262626]">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5">Recent Games</div>
+                <div id="book-recent-games" class="max-h-44 overflow-y-auto custom-scroll space-y-1.5 text-[11px]"></div>
+              </div>
             </div>
 
             <!-- Move Note -->
@@ -407,6 +425,8 @@
     let fenIndex = null;
     let chess = new Chess();
     let bookOpen = false;
+    let bookSourceFilter = 'all';
+    let bookTcFilter = 'all';
     let selectedSq = null;
     let newRepColor = 'w';
     let newRepStartMode = 'standard';
@@ -1044,6 +1064,13 @@
 
     // ---- Opening Book & Transposition Index (IndexedDB cached) ----
     let indexingInProgress = false;
+    function normalizeTc(speed) {
+      const s = String(speed || '').toLowerCase();
+      if (s.includes('bullet') || s.includes('ultra')) return 'bullet';
+      if (s.includes('blitz')) return 'blitz';
+      if (s.includes('rapid') || s.includes('classical') || s.includes('daily')) return 'rapid';
+      return 'other';
+    }
     async function buildFenIndexIfNeeded() {
       if (fenIndex || indexingInProgress || !syncedGames.length) return;
       indexingInProgress = true;
@@ -1055,12 +1082,12 @@
       for (let i = 0; i < total; i++) {
         const g = syncedGames[i];
         tmp.reset();
-        const maxPly = Math.min(g.moves.length, 48);
+        const maxPly = Math.min((g.moves || []).length, 48);
         for (let p = 0; p < maxPly; p++) {
           const sf = shortFen(tmp.fen());
           const nextSan = g.moves[p];
-          if (!idx[sf]) idx[sf] = {};
-          idx[sf][nextSan] = (idx[sf][nextSan] || 0) + 1;
+          if (!idx[sf]) idx[sf] = [];
+          idx[sf].push({ san: nextSan, i });
           if (!tmp.move(nextSan)) break;
         }
         if (i % 60 === 0) {
@@ -1079,8 +1106,11 @@
       if (!bookOpen) return;
       const statusEl = document.getElementById('book-status');
       const contentEl = document.getElementById('book-content');
+      const recentWrap = document.getElementById('book-recent-wrap');
+      const recentEl = document.getElementById('book-recent-games');
       if (!syncedGames.length) {
         statusEl.textContent = '0 games';
+        recentWrap.classList.add('hidden');
         contentEl.innerHTML = '<div class="text-neutral-400 py-2">No games synced yet. Go to Account → Save & Sync All Games.</div>';
         return;
       }
@@ -1090,19 +1120,76 @@
       }
       syncChessToPath();
       const sf = shortFen(chess.fen());
-      const bucket = fenIndex[sf] || {};
-      const entries = Object.entries(bucket).sort((a, b) => b[1] - a[1]);
-      const total = entries.reduce((s, e) => s + e[1], 0);
-      statusEl.textContent = `${total} games`;
-      if (!entries.length) {
-        contentEl.innerHTML = '<div class="text-neutral-400 py-2">No matching games found for this position.</div>';
+      const rawBucket = fenIndex[sf];
+      // Backwards compatible if old object-style fenIndex is still cached
+      if (rawBucket && !Array.isArray(rawBucket)) {
+        const entries = Object.entries(rawBucket).sort((a, b) => b[1] - a[1]);
+        const total = entries.reduce((s, e) => s + e[1], 0);
+        statusEl.textContent = `${total} games`;
+        recentWrap.classList.add('hidden');
+        if (!entries.length) {
+          contentEl.innerHTML = '<div class="text-neutral-400 py-2">No matching games found for this position.</div>';
+          return;
+        }
+        contentEl.innerHTML = entries.map(([san, count]) => {
+          const pct = total ? Math.round((count / total) * 100) : 0;
+          return `<button data-book-move="${san}" class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-[#1c1c1c] hover:bg-[#262626] border border-[#2a2a2a] text-left">
+            <span class="font-bold text-neutral-100">${san}</span>
+            <span class="text-neutral-400">${count} game${count === 1 ? '' : 's'} (${pct}%)</span>
+          </button>`;
+        }).join('');
+        contentEl.querySelectorAll('[data-book-move]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const san = btn.dataset.bookMove;
+            syncChessToPath();
+            const m = chess.move(san);
+            if (m) attemptMainMove(m.from, m.to);
+          });
+        });
         return;
       }
-      contentEl.innerHTML = entries.map(([san, count]) => {
-        const pct = total ? Math.round((count / total) * 100) : 0;
-        return `<button data-book-move="${san}" class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-[#1c1c1c] hover:bg-[#262626] border border-[#2a2a2a] text-left">
-          <span class="font-bold text-neutral-100">${san}</span>
-          <span class="text-neutral-400">${count} game${count === 1 ? '' : 's'} (${pct}%)</span>
+      const list = rawBucket || [];
+      const moveMap = {};
+      const matchedGames = [];
+      const seenGameIds = new Set();
+      for (const item of list) {
+        const g = syncedGames[item.i];
+        if (!g) continue;
+        const src = g.src || 'lichess';
+        const tc = normalizeTc(g.tc);
+        if (bookSourceFilter !== 'all' && src !== bookSourceFilter) continue;
+        if (bookTcFilter !== 'all' && tc !== bookTcFilter) continue;
+        if (!moveMap[item.san]) moveMap[item.san] = { san: item.san, w: 0, d: 0, b: 0, total: 0 };
+        const st = moveMap[item.san];
+        st.total++;
+        if (g.res === '1-0') st.w++;
+        else if (g.res === '0-1') st.b++;
+        else st.d++;
+        if (!seenGameIds.has(item.i)) {
+          seenGameIds.add(item.i);
+          matchedGames.push(g);
+        }
+      }
+      const entries = Object.values(moveMap).sort((a, b) => b.total - a.total);
+      const total = entries.reduce((s, e) => s + e.total, 0);
+      statusEl.textContent = `${total} games`;
+      if (!entries.length) {
+        contentEl.innerHTML = '<div class="text-neutral-400 py-2">No matching games found for this position/filter.</div>';
+        recentWrap.classList.add('hidden');
+        return;
+      }
+      contentEl.innerHTML = entries.map(e => {
+        const wp = e.total ? Math.round((e.w / e.total) * 100) : 0;
+        const dp = e.total ? Math.round((e.d / e.total) * 100) : 0;
+        const bp = Math.max(0, 100 - wp - dp);
+        return `<button data-book-move="${e.san}" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-[#1c1c1c] hover:bg-[#262626] border border-[#2a2a2a] text-left">
+          <span class="font-bold text-neutral-100 w-12 shrink-0">${e.san}</span>
+          <span class="text-neutral-400 w-8 shrink-0 text-right">${e.total}</span>
+          <div class="flex-1 h-4 rounded overflow-hidden flex text-[9px] font-bold leading-4 border border-[#333]">
+            ${wp > 0 ? `<div style="width:${wp}%" class="bg-neutral-100 text-neutral-900 text-center truncate">${wp >= 12 ? wp + '%' : ''}</div>` : ''}
+            ${dp > 0 ? `<div style="width:${dp}%" class="bg-neutral-500 text-white text-center truncate">${dp >= 12 ? dp + '%' : ''}</div>` : ''}
+            ${bp > 0 ? `<div style="width:${bp}%" class="bg-neutral-900 text-neutral-100 text-center truncate">${bp >= 12 ? bp + '%' : ''}</div>` : ''}
+          </div>
         </button>`;
       }).join('');
       contentEl.querySelectorAll('[data-book-move]').forEach(btn => {
@@ -1113,6 +1200,32 @@
           if (m) attemptMainMove(m.from, m.to);
         });
       });
+
+      // Recent games (Lichess-style: players + result + source/time control)
+      const recent = matchedGames.slice(0, 12);
+      if (recent.length) {
+        recentWrap.classList.remove('hidden');
+        recentEl.innerHTML = recent.map(g => {
+          const wName = g.w || 'White';
+          const bName = g.b || 'Black';
+          const res = g.res || '*';
+          const badgeCls = res === '1-0' ? 'bg-neutral-100 text-neutral-900' : res === '0-1' ? 'bg-neutral-800 text-neutral-100 border border-[#444]' : 'bg-neutral-600 text-white';
+          const tag = `${g.src === 'chesscom' ? 'Chess.com' : 'Lichess'}${g.tc ? ' • ' + g.tc : ''}`;
+          const inner = `<div class="min-w-0 flex-1">
+              <div class="truncate text-neutral-200"><span class="inline-block w-2 h-2 rounded-full bg-neutral-100 mr-1"></span>${wName}</div>
+              <div class="truncate text-neutral-400"><span class="inline-block w-2 h-2 rounded-full bg-neutral-700 border border-neutral-500 mr-1"></span>${bName}</div>
+            </div>
+            <div class="flex flex-col items-end shrink-0 gap-0.5">
+              <span class="px-1.5 py-0.5 rounded font-bold text-[10px] ${badgeCls}">${res}</span>
+              <span class="text-[9px] text-neutral-500">${tag}</span>
+            </div>`;
+          return g.url
+            ? `<a href="${g.url}" target="_blank" rel="noopener" class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#1a1a1a] hover:bg-[#242424] border border-[#262626]">${inner}</a>`
+            : `<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#1a1a1a] border border-[#262626]">${inner}</div>`;
+        }).join('');
+      } else {
+        recentWrap.classList.add('hidden');
+      }
     }
 
     async function syncAllGames() {
@@ -1151,7 +1264,19 @@
                 if (!line.trim()) continue;
                 try {
                   const g = JSON.parse(line);
-                  if (g.moves) collected.push({ id: g.id, moves: g.moves.split(' ') });
+                  if (g.moves) {
+                    const res = g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½-½';
+                    collected.push({
+                      id: g.id,
+                      moves: g.moves.split(' '),
+                      src: 'lichess',
+                      tc: normalizeTc(g.speed),
+                      res,
+                      w: (g.players && g.players.white && g.players.white.user && g.players.white.user.name) || 'Anonymous',
+                      b: (g.players && g.players.black && g.players.black.user && g.players.black.user.name) || 'Anonymous',
+                      url: g.id ? `https://lichess.org/${g.id}` : ''
+                    });
+                  }
                 } catch (e) {}
               }
               prog.textContent = `Fetched ${collected.length} games from Lichess...`;
@@ -1159,7 +1284,19 @@
             if (buf.trim()) {
               try {
                 const g = JSON.parse(buf);
-                if (g.moves) collected.push({ id: g.id, moves: g.moves.split(' ') });
+                if (g.moves) {
+                  const res = g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½-½';
+                  collected.push({
+                    id: g.id,
+                    moves: g.moves.split(' '),
+                    src: 'lichess',
+                    tc: normalizeTc(g.speed),
+                    res,
+                    w: (g.players && g.players.white && g.players.white.user && g.players.white.user.name) || 'Anonymous',
+                    b: (g.players && g.players.black && g.players.black.user && g.players.black.user.name) || 'Anonymous',
+                    url: g.id ? `https://lichess.org/${g.id}` : ''
+                  });
+                }
               } catch (e) {}
             }
           } else {
@@ -1168,7 +1305,19 @@
               if (!line.trim()) continue;
               try {
                 const g = JSON.parse(line);
-                if (g.moves) collected.push({ id: g.id, moves: g.moves.split(' ') });
+                if (g.moves) {
+                  const res = g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½-½';
+                  collected.push({
+                    id: g.id,
+                    moves: g.moves.split(' '),
+                    src: 'lichess',
+                    tc: normalizeTc(g.speed),
+                    res,
+                    w: (g.players && g.players.white && g.players.white.user && g.players.white.user.name) || 'Anonymous',
+                    b: (g.players && g.players.black && g.players.black.user && g.players.black.user.name) || 'Anonymous',
+                    url: g.id ? `https://lichess.org/${g.id}` : ''
+                  });
+                }
               } catch (e) {}
             }
           }
@@ -1188,7 +1337,21 @@
               for (const g of (data.games || [])) {
                 if (!g.pgn) continue;
                 const tmp = new Chess();
-                if (tmp.load_pgn(g.pgn)) collected.push({ id: g.url, moves: tmp.history() });
+                if (tmp.load_pgn(g.pgn)) {
+                  const wRes = g.white && g.white.result;
+                  const bRes = g.black && g.black.result;
+                  const res = wRes === 'win' ? '1-0' : bRes === 'win' ? '0-1' : '½-½';
+                  collected.push({
+                    id: g.url,
+                    moves: tmp.history(),
+                    src: 'chesscom',
+                    tc: normalizeTc(g.time_class),
+                    res,
+                    w: (g.white && g.white.username) || 'White',
+                    b: (g.black && g.black.username) || 'Black',
+                    url: g.url || ''
+                  });
+                }
               }
             } catch (e) {}
             prog.textContent = `Chess.com ${i + 1}/${urls.length} — ${collected.length} games total...`;
@@ -1345,6 +1508,32 @@
         bookOpen = !bookOpen;
         document.getElementById('book-panel').classList.toggle('hidden', !bookOpen);
         if (bookOpen) renderOpeningBook();
+      });
+      document.querySelectorAll('.book-src-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          bookSourceFilter = btn.dataset.bookSrc;
+          document.querySelectorAll('.book-src-btn').forEach(b => {
+            const act = b === btn;
+            b.classList.toggle('bg-[#f5a623]', act);
+            b.classList.toggle('text-[#0d0d0d]', act);
+            b.classList.toggle('font-semibold', act);
+            b.classList.toggle('text-neutral-300', !act);
+          });
+          renderOpeningBook();
+        });
+      });
+      document.querySelectorAll('.book-tc-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          bookTcFilter = btn.dataset.bookTc;
+          document.querySelectorAll('.book-tc-btn').forEach(b => {
+            const act = b === btn;
+            b.classList.toggle('bg-[#f5a623]', act);
+            b.classList.toggle('text-[#0d0d0d]', act);
+            b.classList.toggle('font-semibold', act);
+            b.classList.toggle('text-neutral-300', !act);
+          });
+          renderOpeningBook();
+        });
       });
       document.getElementById('nav-first').addEventListener('click', () => { if (state.path.length) { state.path = []; playSound('move'); renderWorkspace(); } });
       document.getElementById('nav-prev').addEventListener('click', () => { if (state.path.length) { state.path.pop(); playSound('move'); renderWorkspace(); } });
